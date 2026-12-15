@@ -20,14 +20,28 @@ jobs:
             exit 1
           fi
 
-          ENDPOINT="${SUPABASE_URL%/}/rest/v1/courses?select=id&limit=1"
-          echo "Pinging Supabase endpoint..."
+          # Strip accidental trailing whitespace/newlines and trailing slash
+          CLEAN_URL=$(printf '%s' "$SUPABASE_URL" | tr -d '\r\n ' | sed 's:/*$::')
+          CLEAN_KEY=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '\r\n ')
 
-          HTTP_STATUS=$(curl -s -o /tmp/supabase_ping.json -w "%{http_code}" \
-            -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
-            -H "Accept: application/json" \
-            "$ENDPOINT")
+          ENDPOINT="${CLEAN_URL}/rest/v1/courses?select=id&limit=1"
+          echo "Pinging Supabase REST endpoint..."
+
+          # Supabase's new publishable keys (sb_publishable_...) must ONLY be sent in the `apikey` header
+          # (sending them in `Authorization: Bearer` fails with HTTP 401 because PostgREST expects a JWT).
+          # Legacy JWT anon keys (eyJ...) work with both `apikey` and `Authorization: Bearer`.
+          if [[ "$CLEAN_KEY" == eyJ* ]]; then
+            HTTP_STATUS=$(curl -s -o /tmp/supabase_ping.json -w "%{http_code}" \
+              -H "apikey: ${CLEAN_KEY}" \
+              -H "Authorization: Bearer ${CLEAN_KEY}" \
+              -H "Accept: application/json" \
+              "$ENDPOINT")
+          else
+            HTTP_STATUS=$(curl -s -o /tmp/supabase_ping.json -w "%{http_code}" \
+              -H "apikey: ${CLEAN_KEY}" \
+              -H "Accept: application/json" \
+              "$ENDPOINT")
+          fi
 
           echo "Supabase HTTP Status: $HTTP_STATUS"
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
