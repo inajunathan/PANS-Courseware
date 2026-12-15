@@ -20,15 +20,14 @@ jobs:
             exit 1
           fi
 
-          # Strip accidental trailing whitespace/newlines and trailing slash
-          CLEAN_URL=$(printf '%s' "$SUPABASE_URL" | tr -d '\r\n ' | sed 's:/*$::')
+          # Strip accidental whitespace, trailing slashes, and accidental /rest/v1 suffix
+          CLEAN_URL=$(printf '%s' "$SUPABASE_URL" | tr -d '\r\n ' | sed -E 's:/rest/v1/?$::; s:/*$::')
           CLEAN_KEY=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '\r\n ')
 
           ENDPOINT="${CLEAN_URL}/rest/v1/courses?select=id&limit=1"
-          echo "Pinging Supabase REST endpoint..."
+          echo "Pinging Supabase REST endpoint: ${ENDPOINT}"
 
-          # Supabase's new publishable keys (sb_publishable_...) must ONLY be sent in the `apikey` header
-          # (sending them in `Authorization: Bearer` fails with HTTP 401 because PostgREST expects a JWT).
+          # Supabase's new publishable keys (sb_publishable_...) must ONLY be sent in the `apikey` header.
           # Legacy JWT anon keys (eyJ...) work with both `apikey` and `Authorization: Bearer`.
           if [[ "$CLEAN_KEY" == eyJ* ]]; then
             HTTP_STATUS=$(curl -s -o /tmp/supabase_ping.json -w "%{http_code}" \

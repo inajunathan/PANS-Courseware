@@ -1,10 +1,15 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = (
+const rawSupabaseUrl = (
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   process.env.SUPABASE_URL ||
   ""
 ).trim();
+
+// Strip accidental trailing slash or `/rest/v1` path if copied from Data API docs
+const supabaseUrl = rawSupabaseUrl
+  .replace(/\/rest\/v1\/?$/i, "")
+  .replace(/\/+$/, "");
 
 const supabaseAnonKey = (
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -12,9 +17,11 @@ const supabaseAnonKey = (
   ""
 ).trim();
 
-const supabaseServiceKey = (
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ""
-).trim();
+const rawServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+// Guard against accidentally pasting the project URL into SUPABASE_SERVICE_ROLE_KEY
+const supabaseServiceKey = rawServiceKey.startsWith("http")
+  ? ""
+  : rawServiceKey;
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
