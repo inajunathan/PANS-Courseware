@@ -65,5 +65,18 @@ export const tutorialsData: TutorialVideo[] = [
     thumbnail: 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=800&q=80',
     category: 'Pharmaceutical Chemistry',
     notesAvailable: true
+  },
+  {
+    id: 'tut-sap401-pharmacoeconomics',
+    title: 'Pharmacoeconomics & Health Outcomes Research: CEA Decision Trees & QALY Analysis',
+    courseCode: 'SAP 401',
+    level: '400',
+    tutor: 'Pharm. Joy Chidinma',
+    tutorRole: 'PANS Policy & Research Scholar (500L)',
+    duration: '45:15',
+    views: 1950,
+    thumbnail: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=800&q=80',
+    category: 'Social & Administrative Pharmacy',
+    notesAvailable: true
   }
 ];

@@ -10,7 +10,7 @@ import { FileText, ArrowLeft } from 'lucide-react';
 
 /**
  * Force-dynamic: Every request reads the real latest uploaded PDF
- * and slides record from Supabase, ensuring instant updates.
+ * and slides record from Supabase & GitHub Releases, ensuring instant updates.
  */
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function generateStaticParams() {
   const ids: { id: string }[] = [];
-  
+
   for (const c of coursesData) {
     for (const u of c.lectureUnits) {
       ids.push({ id: u.id });

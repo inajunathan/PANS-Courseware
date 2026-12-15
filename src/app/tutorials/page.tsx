@@ -6,8 +6,6 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import StitchSearchBar from '@/components/search/StitchSearchBar';
 import { fetchTutorials, DbTutorial } from '@/lib/tutorialsService';
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { isAlgoliaConfigured } from '@/lib/algolia';
 import { 
   Play, 
   Clock, 
@@ -78,6 +76,15 @@ export default function TutorialsPage() {
                 Review course concepts, reaction mechanisms, and pharmacokinetics calculations with peer tutors.
               </p>
             </div>
+            {fromDatabase && (
+              <div 
+                className="flex items-center justify-center p-2 rounded-full bg-emerald-50 border border-emerald-200 self-start md:self-auto shrink-0 shadow-2xs"
+                title="Live Supabase Database Connected"
+                aria-label="Live Supabase Database Connected"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              </div>
+            )}
           </div>
 
           {/* Search & Content Type Filter Bar (Stitch UI input styling) */}

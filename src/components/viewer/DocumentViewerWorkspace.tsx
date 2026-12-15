@@ -20,7 +20,7 @@ import {
   Image as ImageIcon,
   ExternalLink
 } from 'lucide-react';
-import PdfCanvasViewer, { detectFileType } from '@/components/viewer/PdfCanvasViewer';
+import PdfCanvasViewer, { detectFileType, getViewerPdfUrl } from '@/components/viewer/PdfCanvasViewer';
 
 export interface ViewerDocumentData {
   id?: string;
@@ -105,12 +105,12 @@ export default function DocumentViewerWorkspace({ document }: DocumentViewerWork
           <div className="flex items-center gap-2 shrink-0">
             {document.pdfUrl && (
               <a
-                href={document.pdfUrl}
+                href={getViewerPdfUrl(document.pdfUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="h-10 px-3.5 rounded-xl bg-[#eff4ff] text-slate-700 hover:bg-[#F3E8FF] hover:text-[#6B21A8] transition-all flex items-center justify-center shrink-0 active:scale-95 text-xs font-semibold gap-1.5"
-                title="Open in Fullscreen Tab"
-                aria-label="Open in Fullscreen Tab"
+                title="Open Inline PDF in Fullscreen Tab"
+                aria-label="Open Inline PDF in Fullscreen Tab"
               >
                 <ExternalLink className="w-4 h-4 text-[#7C3AED]" />
                 <span className="hidden sm:inline">Fullscreen</span>

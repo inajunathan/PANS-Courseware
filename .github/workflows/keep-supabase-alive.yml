@@ -1,0 +1,40 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # Runs every 3 days at 09:00 UTC to keep the Supabase free-tier database active
+    - cron: "0 9 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send lightweight REST GET request to Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Error: SUPABASE_URL and SUPABASE_ANON_KEY GitHub Secrets must be configured."
+            exit 1
+          fi
+
+          ENDPOINT="${SUPABASE_URL%/}/rest/v1/courses?select=id&limit=1"
+          echo "Pinging Supabase endpoint..."
+
+          HTTP_STATUS=$(curl -s -o /tmp/supabase_ping.json -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            "$ENDPOINT")
+
+          echo "Supabase HTTP Status: $HTTP_STATUS"
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            cat /tmp/supabase_ping.json
+            echo ""
+            echo "Supabase keep-alive request failed!"
+            exit 1
+          fi
+
+          echo "Supabase keep-alive ping succeeded."

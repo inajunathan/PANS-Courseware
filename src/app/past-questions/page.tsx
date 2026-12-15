@@ -7,19 +7,17 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import StitchSearchBar from '@/components/search/StitchSearchBar';
 import { fetchPastQuestions, DbPastQuestion } from '@/lib/pastQuestionsService';
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { isAlgoliaConfigured } from '@/lib/algolia';
-import { 
-  FileText, 
-  Download, 
-  Eye, 
-  CheckCircle2, 
-  RotateCcw, 
-  GraduationCap, 
-  Calendar, 
-  Database, 
-  Building, 
-  Loader2, 
+import {
+  FileText,
+  Download,
+  Eye,
+  CheckCircle2,
+  RotateCcw,
+  GraduationCap,
+  Calendar,
+  Database,
+  Building,
+  Loader2,
   ExternalLink,
   Sparkles,
   Filter,
@@ -96,7 +94,7 @@ function PastQuestionsContent() {
     setOnlyVerified(false);
   };
 
-  const hasActiveFilters = 
+  const hasActiveFilters =
     search.trim().length > 0 ||
     academicYear !== 'all' ||
     department !== 'all' ||
@@ -121,9 +119,12 @@ function PastQuestionsContent() {
               </p>
             </div>
             {fromDatabase && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200 self-start md:self-auto shrink-0 shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Live Supabase Database Connected</span>
+              <div 
+                className="flex items-center justify-center p-2 rounded-full bg-emerald-50 border border-emerald-200 self-start md:self-auto shrink-0 shadow-2xs"
+                title="Live Supabase Database Connected"
+                aria-label="Live Supabase Database Connected"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
               </div>
             )}
           </div>
@@ -252,6 +253,7 @@ function PastQuestionsContent() {
                   <option value="Pharmacology">Pharmacology &amp; Therapeutics</option>
                   <option value="Pharmacognosy">Pharmacognosy</option>
                   <option value="Clinical Pharmacy">Clinical Pharmacy</option>
+                  <option value="Social & Administrative Pharmacy">Social &amp; Administrative Pharmacy</option>
                   <option value="Chemistry">General Chemistry</option>
                 </select>
               </div>
@@ -350,17 +352,15 @@ function PastQuestionsContent() {
           {/* Mobile Filter Bottom Sheet Backdrop */}
           <div
             onClick={() => setMobileFiltersOpen(false)}
-            className={`fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 lg:hidden transition-opacity duration-300 ${
-              mobileFiltersOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-            }`}
+            className={`fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 lg:hidden transition-opacity duration-300 ${mobileFiltersOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`}
             aria-hidden="true"
           />
 
           {/* Mobile Filter Bottom Sheet (Slide-up modal from bottom) */}
           <aside
-            className={`fixed inset-x-0 bottom-0 max-h-[85vh] bg-white rounded-t-3xl z-50 lg:hidden shadow-2xl flex flex-col transition-transform duration-300 ease-out transform ${
-              mobileFiltersOpen ? 'translate-y-0' : 'translate-y-full'
-            }`}
+            className={`fixed inset-x-0 bottom-0 max-h-[85vh] bg-white rounded-t-3xl z-50 lg:hidden shadow-2xl flex flex-col transition-transform duration-300 ease-out transform ${mobileFiltersOpen ? 'translate-y-0' : 'translate-y-full'
+              }`}
             aria-label="Filter past questions"
           >
             {/* Drag Handle */}
@@ -433,6 +433,7 @@ function PastQuestionsContent() {
                   <option value="Pharmacology">Pharmacology &amp; Therapeutics</option>
                   <option value="Pharmacognosy">Pharmacognosy</option>
                   <option value="Clinical Pharmacy">Clinical Pharmacy</option>
+                  <option value="Social & Administrative Pharmacy">Social &amp; Administrative Pharmacy</option>
                   <option value="Chemistry">General Chemistry</option>
                 </select>
               </div>
@@ -448,11 +449,10 @@ function PastQuestionsContent() {
                       key={sem}
                       type="button"
                       onClick={() => setSemester(sem)}
-                      className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
-                        semester === sem
+                      className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all ${semester === sem
                           ? 'bg-[#7C3AED] text-white shadow-xs font-bold'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
+                        }`}
                     >
                       {sem === 'all' ? 'All' : `${sem} Sem`}
                     </button>

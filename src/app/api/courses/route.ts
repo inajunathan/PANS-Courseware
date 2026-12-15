@@ -1,27 +1,29 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
-import { coursesData } from '@/data/coursesData';
-import { normalizeDbCourse } from '@/lib/coursesService';
-import { Course, LectureUnit } from '@/types';
+import { NextResponse } from "next/server";
+import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { coursesData } from "@/data/coursesData";
+import { normalizeDbCourse } from "@/lib/coursesService";
+import { Course, LectureUnit } from "@/types";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!isSupabaseConfigured) {
     return NextResponse.json({
       courses: coursesData,
       fromDatabase: false,
-      message: 'Supabase credentials not configured in server environment',
+      message: "Supabase credentials not configured in server environment",
     });
   }
 
   try {
     const { data: dbCourses, error } = await supabaseAdmin
-      .from('courses')
-      .select('*');
+      .from("courses")
+      .select("*");
 
     if (error) {
-      const isPermissionDenied = error.code === '42501' || (error.message || '').toLowerCase().includes('permission denied');
+      const isPermissionDenied =
+        error.code === "42501" ||
+        (error.message || "").toLowerCase().includes("permission denied");
       return NextResponse.json({
         courses: coursesData,
         fromDatabase: false,
@@ -33,54 +35,64 @@ export async function GET() {
     }
 
     if (dbCourses && dbCourses.length > 0) {
-      // Sort courses safely by course_code or code in JavaScript (never throws on missing column)
       dbCourses.sort((a: any, b: any) => {
-        const codeA = String(a.course_code || a.code || '').toUpperCase();
-        const codeB = String(b.course_code || b.code || '').toUpperCase();
+        const codeA = String(a.course_code || a.code || "").toUpperCase();
+        const codeB = String(b.course_code || b.code || "").toUpperCase();
         return codeA.localeCompare(codeB);
       });
 
-      // Query slides
-      let slidesByCourse = new Map<string, LectureUnit[]>();
+      const slidesByCourse = new Map<string, LectureUnit[]>();
       try {
         const { data: slides, error: sErr } = await supabaseAdmin
-          .from('course_slides')
-          .select('*');
+          .from("course_slides")
+          .select("*");
 
         if (!sErr && slides) {
           for (const s of slides) {
-            const cid = String(s.course_id || s.courseId || s.course_code || '').toLowerCase().trim();
+            const cid = String(
+              s.course_id || s.courseId || s.course_code || ""
+            )
+              .toLowerCase()
+              .trim();
             if (!slidesByCourse.has(cid)) slidesByCourse.set(cid, []);
             slidesByCourse.get(cid)!.push({
-              id: s.id,
+              id: String(s.id),
               unitNumber: s.unit_number || 0,
-              title: s.title || 'Course Lecture Material',
-              lecturer: s.lecturer || '',
+              title: s.title || "Course Lecture Material",
+              lecturer: s.lecturer || "",
               totalPages: s.total_pages || 20,
-              fileSize: s.file_size || '8.0 MB',
-              pdfUrl: s.pdf_url,
-              dateUploaded: s.created_at ? new Date(s.created_at).toLocaleDateString() : 'Recent',
+              fileSize: s.file_size || "2.0 MB",
+              pdfUrl: s.file_url || s.pdf_url,
+              dateUploaded: s.created_at
+                ? new Date(s.created_at).toLocaleDateString()
+                : "Recent",
               isVerified: s.is_verified ?? true,
             });
           }
         }
       } catch {
-        // Ignore slides error
+        // Optional slides query
       }
 
       const courseMap = new Map<string, Course>();
       for (const local of coursesData) {
-        courseMap.set(local.code.toLowerCase().replace(/[^a-z0-9]/g, ''), { ...local });
+        courseMap.set(
+          local.code.toLowerCase().replace(/[^a-z0-9]/g, ""),
+          { ...local }
+        );
       }
 
       for (const row of dbCourses) {
-        const code = row.course_code || row.code || '';
-        const key = code.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const code = row.course_code || row.code || "";
+        const key = code.toLowerCase().replace(/[^a-z0-9]/g, "");
         const existing = courseMap.get(key);
-        const courseSlides = slidesByCourse.get(String(row.id).toLowerCase()) ||
+        const courseSlides =
+          slidesByCourse.get(String(row.id).toLowerCase()) ||
           slidesByCourse.get(key) ||
           [];
-        courseSlides.sort((a, b) => (a.unitNumber || 0) - (b.unitNumber || 0));
+        courseSlides.sort(
+          (a, b) => (a.unitNumber || 0) - (b.unitNumber || 0)
+        );
 
         courseMap.set(key, normalizeDbCourse(row, courseSlides, existing));
       }
@@ -95,13 +107,13 @@ export async function GET() {
     return NextResponse.json({
       courses: coursesData,
       fromDatabase: false,
-      message: 'Supabase courses table returned 0 rows',
+      message: "Supabase courses table returned 0 rows",
     });
   } catch (err: any) {
     return NextResponse.json({
       courses: coursesData,
       fromDatabase: false,
-      error: err?.message || 'Server fetch error',
+      error: err?.message || "Server fetch error",
     });
   }
 }

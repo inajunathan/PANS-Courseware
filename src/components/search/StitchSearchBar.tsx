@@ -3,19 +3,18 @@
 import React, { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  Search, 
-  X, 
-  BookOpen, 
-  FileText, 
-  Video, 
-  ArrowRight, 
+import {
+  Search,
+  X,
+  BookOpen,
+  FileText,
+  Video,
+  ArrowRight,
   Sparkles,
   Command,
   Loader2
 } from 'lucide-react';
 import { searchCourseware, UnifiedSearchRecord } from '@/lib/searchService';
-import { isAlgoliaConfigured } from '@/lib/algolia';
 
 interface StitchSearchBarProps {
   value: string;

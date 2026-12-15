@@ -348,5 +348,44 @@ export const coursesData: Course[] = [
         isVerified: true
       }
     ]
+  },
+
+  // Social & Administrative Pharmacy Course
+  {
+    id: 'sap-401',
+    code: 'SAP 401',
+    title: 'Social & Administrative Pharmacy: Health Systems & Pharmacoeconomics',
+    level: '400',
+    semester: 'First',
+    units: 3,
+    specialization: 'Social & Administrative Pharmacy',
+    description: 'Principles of healthcare administration, pharmacy management, health policy, pharmacoeconomic evaluations (CEA, CUA, CBA), pharmaceutical ethics, and supply chain logistics.',
+    leadLecturer: 'Dr. C. N. Eze, PhD, FPCPharm',
+    department: 'Department of Social & Administrative Pharmacy',
+    pdfCount: 6,
+    pqCount: 8,
+    tutorialCount: 4,
+    lectureUnits: [
+      {
+        id: 'sap401-u1',
+        unitNumber: 1,
+        title: 'Pharmacoeconomic Principles: Cost-Benefit & Cost-Utility Analysis in Healthcare',
+        lecturer: 'Dr. C. N. Eze',
+        totalPages: 32,
+        fileSize: '7.8 MB',
+        dateUploaded: 'Sep 19, 2026',
+        isVerified: true
+      },
+      {
+        id: 'sap401-u2',
+        unitNumber: 2,
+        title: 'Pharmaceutical Care Management & National Drug Policy Regulations',
+        lecturer: 'Dr. T. A. Bello',
+        totalPages: 29,
+        fileSize: '6.9 MB',
+        dateUploaded: 'Oct 08, 2026',
+        isVerified: true
+      }
+    ]
   }
 ];

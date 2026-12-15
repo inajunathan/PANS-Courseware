@@ -1,105 +1,148 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 /**
- * CORS pre-flight handler for PDF streaming proxy
+ * CORS pre-flight handler for inline PDF streaming proxy
  */
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
     headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': '*',
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
     },
   });
 }
 
+function inferInlineContentType(urlPath: string, upstreamType: string | null): string {
+  const clean = urlPath.split("?")[0].split("#")[0].toLowerCase();
+  if (clean.endsWith(".pdf")) return "application/pdf";
+  if (clean.endsWith(".png")) return "image/png";
+  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
+  if (clean.endsWith(".webp")) return "image/webp";
+  if (clean.endsWith(".svg")) return "image/svg+xml";
+  if (clean.endsWith(".pptx")) {
+    return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  }
+  if (clean.endsWith(".docx")) {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+  // GitHub Releases returns application/octet-stream — default to application/pdf so browsers render inline
+  if (!upstreamType || upstreamType.includes("octet-stream")) {
+    return "application/pdf";
+  }
+  return upstreamType;
+}
+
 /**
- * High-performance PDF streaming proxy
- * Eliminates CORS restrictions and browser sandboxing for remote Supabase Storage PDFs
+ * Inline PDF Streaming Proxy for GitHub Releases & CDN PDFs.
+ *
+ * GitHub Releases serves uploaded assets with `Content-Type: application/octet-stream` and
+ * `Content-Disposition: attachment`, which forces browsers to download instead of viewing inline.
+ * This proxy follows GitHub's redirect, overrides headers to `Content-Type: application/pdf` +
+ * `Content-Disposition: inline`, and adds CORS headers for pdfjs-dist rendering.
  */
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  let targetUrl = searchParams.get('url');
+  let targetUrl = searchParams.get("url");
 
-  // Handle base64 encoded URL fallback
-  const b64 = searchParams.get('b64');
+  const b64 = searchParams.get("b64");
   if (b64) {
     try {
-      targetUrl = Buffer.from(b64, 'base64').toString('utf8');
+      targetUrl = Buffer.from(b64, "base64").toString("utf8");
     } catch {
       // ignore
     }
   }
 
-  // Handle unencoded query ampersands (e.g. ".../PDF Files & Slides/...")
   if (!targetUrl) {
     const rawSearch = request.nextUrl.search;
-    const urlIdx = rawSearch.indexOf('url=');
+    const urlIdx = rawSearch.indexOf("url=");
     if (urlIdx !== -1) {
       targetUrl = rawSearch.slice(urlIdx + 4);
     }
   } else {
-    // If targetUrl exists but was split at an ampersand, reconstruct from raw search
     const rawSearch = request.nextUrl.search;
-    const urlIdx = rawSearch.indexOf('url=');
+    const urlIdx = rawSearch.indexOf("url=");
     if (urlIdx !== -1) {
       const rawAfter = rawSearch.slice(urlIdx + 4);
-      if (rawAfter.startsWith('http') && rawAfter.length > targetUrl.length) {
+      if (rawAfter.startsWith("http") && rawAfter.length > targetUrl.length) {
         targetUrl = rawAfter;
       }
     }
   }
 
   if (!targetUrl) {
-    return new NextResponse('Missing url query parameter', { status: 400 });
+    return new NextResponse("Missing url query parameter", { status: 400 });
   }
 
   try {
     const decodedUrl = decodeURIComponent(targetUrl);
-    // Parse into standard URL object to validate and normalize spaces to %20
     const urlObj = new URL(decodedUrl);
 
-    // Permitted storage domains
+    // Permitted storage domains (GitHub Releases + GitHub CDN + legacy public URLs)
     const isAllowedHost =
-      urlObj.hostname.includes('supabase.co') ||
-      urlObj.hostname.includes('githubusercontent.com') ||
-      urlObj.hostname.includes('mozilla.github.io') ||
-      urlObj.hostname.includes('vercel.app');
+      urlObj.hostname === "github.com" ||
+      urlObj.hostname.endsWith(".github.com") ||
+      urlObj.hostname.endsWith("githubusercontent.com") ||
+      urlObj.hostname.includes("mozilla.github.io") ||
+      urlObj.hostname.includes("vercel.app") ||
+      urlObj.hostname.includes("supabase.co");
 
     if (!isAllowedHost) {
-      return new NextResponse('Host not permitted by PDF streaming proxy', { status: 403 });
+      return new NextResponse("Host not permitted by PDF streaming proxy", {
+        status: 403,
+      });
     }
 
     const upstreamResponse = await fetch(urlObj.href, {
+      redirect: "follow",
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) PANS-Courseware-Hub/1.0',
-        'Accept': 'application/pdf,*/*',
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PANS-Courseware-Hub/2.0",
+        Accept: "application/pdf,application/octet-stream,*/*",
       },
-      cache: 'force-cache',
     });
 
     if (!upstreamResponse.ok) {
-      // If direct fetch returns an error from upstream, redirect to the direct URL as fallback
-      return NextResponse.redirect(urlObj.href, { status: 302 });
+      return new NextResponse(
+        `Upstream PDF fetch failed (HTTP ${upstreamResponse.status})`,
+        { status: upstreamResponse.status }
+      );
     }
 
-    const arrayBuffer = await upstreamResponse.arrayBuffer();
-    const contentType = upstreamResponse.headers.get('content-type') || 'application/pdf';
+    const contentType = inferInlineContentType(
+      urlObj.pathname,
+      upstreamResponse.headers.get("content-type")
+    );
+    const contentLength = upstreamResponse.headers.get("content-length");
+    const safeFilename = (urlObj.pathname.split("/").pop() || "document.pdf").replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_"
+    );
 
-    return new NextResponse(arrayBuffer, {
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Disposition": `inline; filename="${safeFilename}"`,
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+      "Cache-Control":
+        "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
+    };
+
+    if (contentLength) {
+      headers["Content-Length"] = contentLength;
+    }
+
+    return new NextResponse(upstreamResponse.body, {
       status: 200,
-      headers: {
-        'Content-Type': contentType || 'application/octet-stream',
-        'Content-Disposition': 'inline',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
-      },
+      headers,
     });
   } catch (error: any) {
-    return new NextResponse(`PDF Streaming Proxy Error: ${error.message}`, { status: 500 });
+    return new NextResponse(`PDF Streaming Proxy Error: ${error.message}`, {
+      status: 500,
+    });
   }
 }

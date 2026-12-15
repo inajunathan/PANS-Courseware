@@ -1,22 +1,22 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { 
-  ChevronLeft, 
-  ChevronRight, 
-  ZoomIn, 
-  ZoomOut, 
-  Download, 
-  AlertCircle, 
-  FileText, 
-  Loader2, 
-  Smartphone, 
-  ExternalLink, 
-  Layers, 
-  Monitor, 
-  Presentation, 
-  Image as ImageIcon, 
-  RotateCcw 
+import {
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+  Download,
+  AlertCircle,
+  FileText,
+  Loader2,
+  Smartphone,
+  ExternalLink,
+  Layers,
+  Monitor,
+  Presentation,
+  Image as ImageIcon,
+  RotateCcw
 } from 'lucide-react';
 
 export type SupportedFileType = 'pdf' | 'powerpoint' | 'word' | 'image' | 'generic';
@@ -196,7 +196,7 @@ function PdfPageItem({
       if (renderTaskRef.current) {
         try {
           renderTaskRef.current.cancel();
-        } catch {}
+        } catch { }
       }
     };
   }, [isNearViewport, pdfDoc, pageNumber, zoomMultiplier, containerWidth]);

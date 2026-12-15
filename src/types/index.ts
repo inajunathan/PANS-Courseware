@@ -2,13 +2,15 @@ export type AcademicLevel = '100' | '200' | '300' | '400' | '500' | '600';
 
 export type Semester = 'First' | 'Second' | 'All';
 
-export type Specialization = 
+export type Specialization =
   | 'Core Professional'
   | 'Pharmaceutical Chemistry'
   | 'Pharmaceutics & Industrial Pharmacy'
   | 'Pharmacology & Toxicology'
   | 'Pharmacognosy & Drug Development'
   | 'Clinical Pharmacy & Pharmacy Practice'
+  | 'Social & Administrative Pharmacy'
+  | 'Social and Administrative Pharmacy'
   | 'Basic Sciences & Pre-Pharmacy';
 
 export interface LectureUnit {
@@ -56,6 +58,7 @@ export interface PastQuestion {
   uploadedDate: string;
   examiners: string;
   downloadCount: number;
+  department?: string;
 }
 
 export interface TutorialVideo {

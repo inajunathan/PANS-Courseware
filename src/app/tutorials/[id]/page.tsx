@@ -4,18 +4,18 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import { fetchTutorials, fetchTutorialById, DbTutorial } from '@/lib/tutorialsService';
-import { 
-  ArrowLeft, 
-  Play, 
-  Clock, 
-  Eye, 
-  Video, 
-  UserCheck, 
-  Building, 
-  BookOpen, 
-  Sparkles, 
-  Share2, 
-  Download, 
+import {
+  ArrowLeft,
+  Play,
+  Clock,
+  Eye,
+  Video,
+  UserCheck,
+  Building,
+  BookOpen,
+  Sparkles,
+  Share2,
+  Download,
   FileText,
   CheckCircle2,
   Bookmark
@@ -159,14 +159,14 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
                         tutorial.id.includes('pch401')
                           ? 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=1200&q=80'
                           : tutorial.id.includes('pct401')
-                          ? 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80'
-                          : 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=1200&q=80'
+                            ? 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80'
+                            : 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=1200&q=80'
                       }
                       alt={tutorial.title}
                       className="w-full h-full object-cover opacity-60"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/30" />
-                    
+
                     <div className="absolute flex flex-col items-center text-center p-6 max-w-lg z-10">
                       <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#7C3AED] hover:bg-[#6B21A8] text-white flex items-center justify-center shadow-xl mb-4 transition-all hover:scale-110 cursor-pointer">
                         <Play className="w-8 h-8 sm:w-10 sm:h-10 ml-1 fill-current" />

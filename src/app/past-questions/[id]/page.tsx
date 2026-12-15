@@ -9,7 +9,7 @@ import { ArrowLeft, FileQuestion, Calendar, Building } from 'lucide-react';
 
 /**
  * Force-dynamic: Every request reads the real uploaded past question
- * PDF from Supabase, ensuring instant updates for newly uploaded papers.
+ * PDF from Supabase & GitHub Releases, ensuring instant updates for newly uploaded papers.
  */
 export const dynamic = 'force-dynamic';
 

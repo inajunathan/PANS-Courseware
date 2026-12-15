@@ -1,9 +1,12 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
-import { pastQuestionsData } from '@/data/pastQuestionsData';
-import { normalizeDbPastQuestion } from '@/lib/pastQuestionsService';
+import { NextResponse } from "next/server";
+import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { pastQuestionsData } from "@/data/pastQuestionsData";
+import {
+  normalizeDbPastQuestion,
+  inferDepartment,
+} from "@/lib/pastQuestionsService";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!isSupabaseConfigured) {
@@ -12,9 +15,10 @@ export async function GET() {
         id: pq.id,
         course_code: pq.courseCode,
         course_title: pq.courseTitle,
-        academic_year: pq.session.replace(' Session', '').trim(),
-        department: 'College of Pharmacy',
-        pdf_storage_url: '/sample-past-question.pdf',
+        academic_year: pq.session.replace(" Session", "").trim(),
+        department: pq.department || inferDepartment(pq.courseCode),
+        file_url: "/sample-past-question.pdf",
+        pdf_storage_url: "/sample-past-question.pdf",
         exam_type: pq.examType,
         semester: pq.semester,
         has_verified_solutions: pq.hasVerifiedSolutions,
@@ -25,17 +29,19 @@ export async function GET() {
         created_at: new Date().toISOString(),
       })),
       fromDatabase: false,
-      message: 'Supabase credentials not configured in server environment',
+      message: "Supabase credentials not configured in server environment",
     });
   }
 
   try {
     const { data: dbPqs, error } = await supabaseAdmin
-      .from('past_questions')
-      .select('*');
+      .from("past_questions")
+      .select("*, courses(course_code, course_title, department)");
 
     if (error) {
-      const isPermissionDenied = error.code === '42501' || (error.message || '').toLowerCase().includes('permission denied');
+      const isPermissionDenied =
+        error.code === "42501" ||
+        (error.message || "").toLowerCase().includes("permission denied");
       return NextResponse.json({
         data: [],
         fromDatabase: false,
@@ -47,7 +53,6 @@ export async function GET() {
     }
 
     if (dbPqs && dbPqs.length > 0) {
-      // Sort safely by created_at or id descending
       dbPqs.sort((a: any, b: any) => {
         const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
@@ -64,13 +69,13 @@ export async function GET() {
     return NextResponse.json({
       data: [],
       fromDatabase: false,
-      message: 'Supabase past_questions table returned 0 rows',
+      message: "Supabase past_questions table returned 0 rows",
     });
   } catch (err: any) {
     return NextResponse.json({
       data: [],
       fromDatabase: false,
-      error: err?.message || 'Server fetch error',
+      error: err?.message || "Server fetch error",
     });
   }
 }

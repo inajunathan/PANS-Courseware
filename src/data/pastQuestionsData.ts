@@ -191,5 +191,21 @@ export const pastQuestionsData: PastQuestion[] = [
     uploadedDate: 'Aug 29, 2025',
     examiners: 'PANS Professional Mock Board',
     downloadCount: 950
+  },
+  {
+    id: 'pq-sap401-2024',
+    courseCode: 'SAP 401',
+    courseTitle: 'Social and Administrative Pharmacy: Health Systems & Pharmacoeconomics',
+    level: '400',
+    semester: 'First',
+    session: '2024/2025 Session',
+    examType: 'First Semester Examination',
+    totalPages: 7,
+    fileSize: '2.1 MB',
+    hasVerifiedSolutions: true,
+    uploadedDate: 'Aug 20, 2025',
+    examiners: 'Dr. C. N. Eze & Dr. T. A. Bello',
+    downloadCount: 1180,
+    department: 'Department of Social & Administrative Pharmacy'
   }
 ];

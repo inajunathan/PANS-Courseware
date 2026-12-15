@@ -3,21 +3,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  Search, 
-  X, 
-  BookOpen, 
-  FileText, 
-  Video, 
-  ArrowRight, 
-  Command, 
-  Sparkles, 
+import {
+  Search,
+  X,
+  BookOpen,
+  FileText,
+  Video,
+  ArrowRight,
+  Command,
+  Sparkles,
   Database,
   CornerDownLeft,
   GraduationCap
 } from 'lucide-react';
 import { searchCourseware, UnifiedSearchRecord, SearchResponse, SearchRecordType } from '@/lib/searchService';
-import { isAlgoliaConfigured } from '@/lib/algolia';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -161,14 +160,14 @@ export default function SearchModal({
   };
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-4 sm:px-6 bg-[#03152D]/60 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-150">
-        
+
         {/* Search Input Bar */}
         <div className="relative flex items-center px-4 sm:px-6 py-4 border-b border-slate-200 bg-white">
           <Search className="w-5 h-5 text-slate-400 shrink-0 mr-3" />
@@ -205,43 +204,39 @@ export default function SearchModal({
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
             <button
               onClick={() => setSelectedType('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedType === 'all'
-                  ? 'bg-[#7C3AED] text-white shadow-xs'
-                  : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${selectedType === 'all'
+                ? 'bg-[#7C3AED] text-white shadow-xs'
+                : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
+                }`}
             >
               All ({facets.all})
             </button>
             <button
               onClick={() => setSelectedType('course')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                selectedType === 'course'
-                  ? 'bg-[#7C3AED] text-white shadow-xs'
-                  : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedType === 'course'
+                ? 'bg-[#7C3AED] text-white shadow-xs'
+                : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
+                }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Courses ({facets.courses})</span>
             </button>
             <button
               onClick={() => setSelectedType('past_question')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                selectedType === 'past_question'
-                  ? 'bg-[#7C3AED] text-white shadow-xs'
-                  : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedType === 'past_question'
+                ? 'bg-[#7C3AED] text-white shadow-xs'
+                : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
+                }`}
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Past Questions ({facets.pastQuestions})</span>
             </button>
             <button
               onClick={() => setSelectedType('tutorial')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                selectedType === 'tutorial'
-                  ? 'bg-[#7C3AED] text-white shadow-xs'
-                  : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedType === 'tutorial'
+                ? 'bg-[#7C3AED] text-white shadow-xs'
+                : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
+                }`}
             >
               <Video className="w-3.5 h-3.5" />
               <span>Tutorials ({facets.tutorials})</span>
@@ -254,11 +249,10 @@ export default function SearchModal({
               <button
                 key={lvl}
                 onClick={() => setSelectedLevel(lvl)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all ${
-                  selectedLevel === lvl
-                    ? 'bg-[#03152D] text-white'
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200/60'
-                }`}
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all ${selectedLevel === lvl
+                  ? 'bg-[#03152D] text-white'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200/60'
+                  }`}
               >
                 {lvl === 'all' ? 'All' : `${lvl}L`}
               </button>
@@ -303,21 +297,18 @@ export default function SearchModal({
                   href={hit.url}
                   onClick={onClose}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-start gap-3 sm:gap-4 p-3 sm:p-3.5 rounded-xl transition-all duration-150 group ${
-                    isSelected ? 'bg-[#F3E8FF]/70 shadow-xs' : 'hover:bg-slate-50'
-                  }`}
+                  className={`flex items-start gap-3 sm:gap-4 p-3 sm:p-3.5 rounded-xl transition-all duration-150 group ${isSelected ? 'bg-[#F3E8FF]/70 shadow-xs' : 'hover:bg-slate-50'
+                    }`}
                 >
-                  <div className={`p-2.5 rounded-xl border shrink-0 transition-colors ${
-                    isSelected ? 'bg-white border-[#C084FC] shadow-2xs' : 'bg-[#f8f9ff] border-slate-200'
-                  }`}>
+                  <div className={`p-2.5 rounded-xl border shrink-0 transition-colors ${isSelected ? 'bg-white border-[#C084FC] shadow-2xs' : 'bg-[#f8f9ff] border-slate-200'
+                    }`}>
                     {getTypeIcon(hit.type)}
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className={`font-semibold text-sm sm:text-base leading-snug transition-colors ${
-                        isSelected ? 'text-[#6B21A8]' : 'text-[#0F172A]'
-                      }`}>
+                      <span className={`font-semibold text-sm sm:text-base leading-snug transition-colors ${isSelected ? 'text-[#6B21A8]' : 'text-[#0F172A]'
+                        }`}>
                         {hit.title}
                       </span>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getBadgeStyle(hit.badgeColor)}`}>

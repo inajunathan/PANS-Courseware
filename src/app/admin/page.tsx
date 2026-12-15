@@ -1,0 +1,1395 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import Link from 'next/link';
+import Header from '@/components/layout/Header';
+import Footer from '@/components/layout/Footer';
+import { coursesData } from '@/data/coursesData';
+import {
+  UploadCloud,
+  FileText,
+  BookOpen,
+  Video,
+  Lock,
+  LogOut,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Trash2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Database,
+  FolderGit2,
+  Sparkles,
+  X,
+  RefreshCw,
+} from 'lucide-react';
+
+type UploadTab = 'slide' | 'past_question' | 'course' | 'tutorial';
+
+interface SessionState {
+  checked: boolean;
+  authenticated: boolean;
+  passwordConfigured: boolean;
+  supabaseConfigured: boolean;
+  githubConfigured: boolean;
+}
+
+interface UploadSuccessInfo {
+  message: string;
+  previewUrl?: string;
+  courseUrl?: string;
+  downloadUrl?: string;
+}
+
+const DEPARTMENTS = [
+  'Department of Pharmaceutical Chemistry',
+  'Department of Pharmacology & Therapeutics',
+  'Department of Pharmaceutics',
+  'Department of Pharmacognosy',
+  'Department of Clinical Pharmacy',
+  'Department of Social & Administrative Pharmacy',
+  'Department of Chemistry',
+  'Department of Mathematics',
+  'Department of Biological Sciences',
+  'Department of Physics',
+  'Faculty of Pharmacy',
+];
+
+const LEVELS = ['100', '200', '300', '400', '500', '600'];
+const SEMESTERS = ['First', 'Second'];
+const EXAM_TYPES = [
+  'First Semester Examination',
+  'Second Semester Examination',
+  'Continuous Assessment Test',
+  'Professional Board Mock',
+];
+
+function extractLevelFromCode(code: string): string {
+  const match = (code || '').match(/([1-6])\d{2}/);
+  return match ? `${match[1]}00` : '400';
+}
+
+function inferDepartmentFromCode(code: string): string {
+  const prefix = (code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  switch (prefix) {
+    case 'PCH':
+      return 'Department of Pharmaceutical Chemistry';
+    case 'PCO':
+      return 'Department of Pharmacology & Therapeutics';
+    case 'PCT':
+      return 'Department of Pharmaceutics';
+    case 'PCG':
+      return 'Department of Pharmacognosy';
+    case 'PCP':
+      return 'Department of Clinical Pharmacy';
+    case 'SAP':
+    case 'PSA':
+      return 'Department of Social & Administrative Pharmacy';
+    case 'CHM':
+      return 'Department of Chemistry';
+    case 'MTH':
+      return 'Department of Mathematics';
+    case 'BIO':
+      return 'Department of Biological Sciences';
+    case 'PHY':
+      return 'Department of Physics';
+    default:
+      return 'Faculty of Pharmacy';
+  }
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Uploads a PDF to our server-side GitHub Releases endpoint (`/api/admin/upload-pdf`)
+ * with real-time progress reporting via XMLHttpRequest.
+ */
+async function uploadPdfToGitHubReleases(params: {
+  file: File;
+  category: 'slides' | 'past-questions' | 'courses';
+  courseCode: string;
+  title: string;
+  onProgress: (percent: number) => void;
+}): Promise<{ browserDownloadUrl: string; assetName: string; fileSize: string }> {
+  const { file, category, courseCode, title, onProgress } = params;
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('category', category);
+  formData.append('courseCode', courseCode);
+  formData.append('title', title);
+
+  return await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/admin/upload-pdf', true);
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable) {
+        const pct = Math.min(85, Math.round((evt.loaded / evt.total) * 85));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const json = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300 && json.browserDownloadUrl) {
+          onProgress(95);
+          resolve({
+            browserDownloadUrl: json.browserDownloadUrl,
+            assetName: json.assetName,
+            fileSize: json.fileSize || formatFileSize(file.size),
+          });
+        } else {
+          reject(
+            new Error(
+              json.error || `GitHub Release upload failed (HTTP ${xhr.status}).`
+            )
+          );
+        }
+      } catch {
+        reject(new Error(`Unexpected server response (HTTP ${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network error while uploading PDF to GitHub Releases.'));
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export default function AdminDashboardPage() {
+  const [session, setSession] = useState<SessionState>({
+    checked: false,
+    authenticated: false,
+    passwordConfigured: true,
+    supabaseConfigured: false,
+    githubConfigured: false,
+  });
+
+  // Login form state
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Dashboard state
+  const [activeTab, setActiveTab] = useState<UploadTab>('slide');
+  const [dbCourses, setDbCourses] = useState<any[]>([]);
+  const [dbSlides, setDbSlides] = useState<any[]>([]);
+  const [dbPastQuestions, setDbPastQuestions] = useState<any[]>([]);
+  const [dbTutorials, setDbTutorials] = useState<any[]>([]);
+  const [loadingRecords, setLoadingRecords] = useState(false);
+
+  // Shared course picker / custom mode
+  const [useCustomCourse, setUseCustomCourse] = useState(false);
+  const [selectedCourseCode, setSelectedCourseCode] = useState('PCH 401');
+  const [customCourseCode, setCustomCourseCode] = useState('');
+  const [courseTitle, setCourseTitle] = useState('Pharmaceutical Chemistry: SAR & Drug Design');
+  const [level, setLevel] = useState('400');
+  const [semester, setSemester] = useState('First');
+  const [department, setDepartment] = useState('Department of Pharmaceutical Chemistry');
+
+  // Slide fields
+  const [slideTitle, setSlideTitle] = useState('');
+  const [totalPages, setTotalPages] = useState('20');
+
+  // Past question fields
+  const [academicYear, setAcademicYear] = useState('2024/2025');
+  const [examType, setExamType] = useState(EXAM_TYPES[0]);
+  const [examiners, setExaminers] = useState('Departmental Examination Board');
+  const [hasVerifiedSolutions, setHasVerifiedSolutions] = useState(true);
+
+  // Course description field
+  const [courseDescription, setCourseDescription] = useState('');
+
+  // Tutorial fields (Unlisted/Public YouTube URLs — no video uploads)
+  const [tutorialTitle, setTutorialTitle] = useState('');
+  const [tutorialType, setTutorialType] = useState<'video' | 'text'>('video');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [writtenContent, setWrittenContent] = useState('');
+  const [tutorName, setTutorName] = useState('');
+  const [duration, setDuration] = useState('30:00');
+
+  // Drag-and-drop PDF state
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  // Upload feedback state
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStepText, setUploadStepText] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState<UploadSuccessInfo | null>(null);
+
+  const courseOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      { code: string; title: string; level: string; semester: string; department: string }
+    >();
+
+    for (const c of coursesData) {
+      map.set(c.code.toUpperCase().replace(/\s+/g, ''), {
+        code: c.code,
+        title: c.title,
+        level: c.level,
+        semester: c.semester,
+        department: c.department,
+      });
+    }
+
+    for (const c of dbCourses) {
+      const code = String(c.course_code || '').trim();
+      if (!code) continue;
+      map.set(code.toUpperCase().replace(/\s+/g, ''), {
+        code,
+        title: c.course_title || code,
+        level: c.level || extractLevelFromCode(code),
+        semester: c.semester || 'First',
+        department: c.department || inferDepartmentFromCode(code),
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
+  }, [dbCourses]);
+
+  useEffect(() => {
+    async function checkSession() {
+      try {
+        const res = await fetch('/api/admin/session');
+        const json = await res.json();
+        setSession({
+          checked: true,
+          authenticated: Boolean(json.authenticated),
+          passwordConfigured: Boolean(json.passwordConfigured),
+          supabaseConfigured: Boolean(json.supabaseConfigured),
+          githubConfigured: Boolean(json.githubConfigured),
+        });
+      } catch {
+        setSession((prev) => ({ ...prev, checked: true }));
+      }
+    }
+    checkSession();
+  }, []);
+
+  const loadRecords = async () => {
+    setLoadingRecords(true);
+    try {
+      const res = await fetch('/api/admin/records');
+      if (res.ok) {
+        const json = await res.json();
+        setDbCourses(json.courses || []);
+        setDbSlides(json.slides || []);
+        setDbPastQuestions(json.pastQuestions || []);
+        setDbTutorials(json.tutorials || []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingRecords(false);
+    }
+  };
+
+  useEffect(() => {
+    if (session.authenticated) {
+      loadRecords();
+    }
+  }, [session.authenticated]);
+
+  const handleSelectCourse = (code: string) => {
+    setSelectedCourseCode(code);
+    const found = courseOptions.find((c) => c.code === code);
+    if (found) {
+      setCourseTitle(found.title);
+      setLevel(found.level);
+      setSemester(found.semester);
+      setDepartment(found.department);
+    }
+  };
+
+  const handleCustomCodeChange = (val: string) => {
+    setCustomCourseCode(val);
+    if (val.trim().length >= 3) {
+      setLevel(extractLevelFromCode(val));
+      setDepartment(inferDepartmentFromCode(val));
+    }
+  };
+
+  const handleFileChosen = (file: File | null) => {
+    setUploadError('');
+    setUploadSuccess(null);
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    setSelectedFile(file);
+    if (activeTab === 'slide' && !slideTitle.trim()) {
+      const base = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      setSlideTitle(base);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFileChosen(file);
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAuthError(json.error || 'Login failed.');
+      } else {
+        setPassword('');
+        setSession((prev) => ({ ...prev, authenticated: true }));
+      }
+    } catch {
+      setAuthError('Network error during login.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/admin/session', { method: 'DELETE' });
+    setSession((prev) => ({ ...prev, authenticated: false }));
+  };
+
+  const handleDeleteRecord = async (
+    recordType: 'slide' | 'past_question' | 'course' | 'tutorial',
+    id: string,
+    label: string
+  ) => {
+    if (!window.confirm(`Delete "${label}" from Supabase and GitHub Releases?`)) return;
+    try {
+      const res = await fetch('/api/admin/records', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recordType, id }),
+      });
+      if (res.ok) {
+        await loadRecords();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  // Main One-Step Submit: Upload PDF to GitHub Releases -> Save file_url in Supabase PostgreSQL
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploadError('');
+    setUploadSuccess(null);
+
+    const activeCourseCode = (
+      useCustomCourse || activeTab === 'course'
+        ? customCourseCode
+        : selectedCourseCode
+    ).trim();
+
+    if (!activeCourseCode) {
+      setUploadError('Please enter or select a Course Code (e.g. PCH 401).');
+      return;
+    }
+
+    if (activeTab === 'slide' && !slideTitle.trim()) {
+      setUploadError('Please enter a title for this lecture slide or PDF.');
+      return;
+    }
+
+    if ((activeTab === 'slide' || activeTab === 'past_question') && !selectedFile) {
+      setUploadError('Please drag and drop (or select) a PDF file to upload.');
+      return;
+    }
+
+    if (activeTab === 'tutorial') {
+      if (!tutorialTitle.trim()) {
+        setUploadError('Please enter a tutorial title.');
+        return;
+      }
+      if (
+        tutorialType === 'video' &&
+        !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(
+          videoUrl.trim()
+        )
+      ) {
+        setUploadError(
+          'Please enter a valid Unlisted or Public YouTube URL (e.g. https://youtu.be/... or https://www.youtube.com/watch?v=...).'
+        );
+        return;
+      }
+    }
+
+    setUploading(true);
+    setUploadProgress(5);
+
+    try {
+      let uploaded: {
+        browserDownloadUrl: string;
+        assetName: string;
+        fileSize: string;
+      } | null = null;
+
+      // Step 1: Upload PDF directly to GitHub Releases
+      if (selectedFile && activeTab !== 'tutorial') {
+        setUploadStepText('Uploading PDF asset to GitHub Releases...');
+        uploaded = await uploadPdfToGitHubReleases({
+          file: selectedFile,
+          category:
+            activeTab === 'past_question'
+              ? 'past-questions'
+              : activeTab === 'course'
+                ? 'courses'
+                : 'slides',
+          courseCode: activeCourseCode,
+          title:
+            activeTab === 'slide'
+              ? slideTitle.trim()
+              : activeTab === 'past_question'
+                ? `${academicYear}-${examType}`
+                : courseTitle.trim(),
+          onProgress: (pct) => setUploadProgress(pct),
+        });
+      }
+
+      // Step 2: Save record (with browser_download_url in `file_url`) in Supabase
+      setUploadStepText('Saving metadata record in Supabase PostgreSQL...');
+      setUploadProgress(96);
+
+      let payload: Record<string, any> = {};
+
+      if (activeTab === 'slide') {
+        payload = {
+          recordType: 'slide',
+          course_code: activeCourseCode,
+          course_title: courseTitle.trim() || activeCourseCode,
+          department,
+          level,
+          semester,
+          title: slideTitle.trim(),
+          file_url: uploaded!.browserDownloadUrl,
+          pdf_url: uploaded!.browserDownloadUrl,
+          total_pages: parseInt(totalPages || '20', 10) || 20,
+          file_size: uploaded!.fileSize,
+          is_verified: true,
+        };
+      } else if (activeTab === 'past_question') {
+        payload = {
+          recordType: 'past_question',
+          course_code: activeCourseCode,
+          course_title: courseTitle.trim() || `${activeCourseCode} Past Question`,
+          academic_year: academicYear.trim() || '2024/2025',
+          semester,
+          department,
+          level,
+          file_url: uploaded!.browserDownloadUrl,
+          pdf_storage_url: uploaded!.browserDownloadUrl,
+          exam_type: examType,
+          examiners: examiners.trim() || 'Departmental Examination Board',
+          has_verified_solutions: hasVerifiedSolutions,
+          total_pages: parseInt(totalPages || '8', 10) || 8,
+          file_size: uploaded!.fileSize,
+        };
+      } else if (activeTab === 'course') {
+        payload = {
+          recordType: 'course',
+          course_code: activeCourseCode,
+          course_title: courseTitle.trim() || activeCourseCode,
+          department,
+          level,
+          semester,
+          description: courseDescription.trim() || undefined,
+          file_url: uploaded?.browserDownloadUrl,
+          pdf_storage_url: uploaded?.browserDownloadUrl,
+        };
+      } else {
+        payload = {
+          recordType: 'tutorial',
+          course_code: activeCourseCode,
+          course_title: courseTitle.trim() || activeCourseCode,
+          department,
+          level,
+          title: tutorialTitle.trim(),
+          content_type: tutorialType,
+          video_url: tutorialType === 'video' ? videoUrl.trim() : undefined,
+          written_content:
+            tutorialType === 'text' ? writtenContent.trim() : undefined,
+          tutor_name: tutorName.trim() || 'PANS Academic Committee',
+          duration:
+            duration.trim() ||
+            (tutorialType === 'video' ? '30:00' : '15 min read'),
+        };
+      }
+
+      const saveRes = await fetch('/api/admin/records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const saveJson = await saveRes.json();
+      if (!saveRes.ok) {
+        throw new Error(saveJson.error || 'Failed to save record in Supabase.');
+      }
+
+      setUploadProgress(100);
+      const courseSlug = activeCourseCode.toLowerCase().replace(/\s+/g, '-');
+      const createdId = saveJson?.result?.id;
+
+      if (activeTab === 'slide') {
+        setUploadSuccess({
+          message: `Uploaded "${slideTitle.trim()}" to GitHub Releases and saved to ${activeCourseCode} in Supabase!`,
+          previewUrl: createdId ? `/viewer/${createdId}` : undefined,
+          courseUrl: `/courses/${courseSlug}`,
+          downloadUrl: uploaded?.browserDownloadUrl,
+        });
+        setSlideTitle('');
+        setSelectedFile(null);
+      } else if (activeTab === 'past_question') {
+        setUploadSuccess({
+          message: `Uploaded ${activeCourseCode} (${academicYear}) Past Question to GitHub Releases and saved in Supabase!`,
+          previewUrl: createdId ? `/past-questions/${createdId}` : '/past-questions',
+          courseUrl: `/courses/${courseSlug}`,
+          downloadUrl: uploaded?.browserDownloadUrl,
+        });
+        setSelectedFile(null);
+      } else if (activeTab === 'course') {
+        setUploadSuccess({
+          message: `Saved course ${activeCourseCode} — ${courseTitle.trim()} in Supabase!`,
+          courseUrl: `/courses/${courseSlug}`,
+          downloadUrl: uploaded?.browserDownloadUrl,
+        });
+        setSelectedFile(null);
+      } else {
+        setUploadSuccess({
+          message: `Published tutorial "${tutorialTitle.trim()}" in Supabase!`,
+          previewUrl: createdId ? `/tutorials/${createdId}` : '/tutorials',
+        });
+        setTutorialTitle('');
+        setVideoUrl('');
+        setWrittenContent('');
+      }
+
+      await loadRecords();
+    } catch (err: any) {
+      setUploadError(err?.message || 'Upload failed.');
+    } finally {
+      setUploading(false);
+      setUploadStepText('');
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
+      <Header />
+
+      <main className="flex-1 pt-24 pb-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          {!session.checked ? (
+            <div className="flex flex-col items-center justify-center py-28 text-slate-500">
+              <Loader2 className="w-8 h-8 animate-spin text-[#7C3AED] mb-3" />
+              <p className="text-sm font-medium">Checking admin session...</p>
+            </div>
+          ) : !session.authenticated ? (
+            <div className="max-w-md mx-auto mt-10 bg-white rounded-3xl shadow-xl shadow-purple-950/5 border border-slate-200 overflow-hidden">
+              <div className="bg-gradient-to-br from-[#03152D] via-[#131d47] to-[#4c1d95] p-7 text-white">
+                <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-center justify-center mb-4">
+                  <Lock className="w-6 h-6 text-[#C084FC]" />
+                </div>
+                <h1 className="font-['Montserrat',sans-serif] text-2xl font-bold tracking-tight">
+                  PANS Courseware Admin
+                </h1>
+                <p className="text-xs sm:text-sm text-purple-200/90 mt-1.5 leading-relaxed">
+                  Sign in to upload PDFs directly to GitHub Releases and save records to Supabase PostgreSQL.
+                </p>
+              </div>
+
+              <form onSubmit={handleLogin} className="p-7 space-y-5">
+                {!session.passwordConfigured && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed flex gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <div>
+                      <strong>Setup needed:</strong> Add <code className="font-mono bg-amber-100 px-1 rounded">ADMIN_PASSWORD</code> to your <code className="font-mono bg-amber-100 px-1 rounded">.env.local</code> or Vercel Environment Variables.
+                    </div>
+                  </div>
+                )}
+
+                {authError && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{authError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                    Admin Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter admin password..."
+                      required
+                      autoFocus
+                      className="w-full px-4 py-3 pr-11 rounded-xl border border-slate-200 focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF] text-sm text-[#0F172A] focus:outline-none transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authSubmitting || !password.trim()}
+                  className="w-full py-3 px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6B21A8] disabled:opacity-50 text-white font-semibold text-sm shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {authSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Unlock Uploader</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {/* Top Header & System Health */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F3E8FF] text-[#6B21A8] text-xs font-bold mb-2">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>One-Step Uploader • Supabase + GitHub Releases</span>
+                  </div>
+                  <h1 className="font-['Montserrat',sans-serif] text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+                    Courseware Upload Studio
+                  </h1>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Drag and drop a PDF once — it uploads straight to your GitHub Release and saves the link in Supabase automatically.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href="/api/system-status"
+                    target="_blank"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      session.supabaseConfigured
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>Supabase DB: {session.supabaseConfigured ? 'Connected' : 'Setup Needed'}</span>
+                  </Link>
+
+                  <Link
+                    href="/api/system-status"
+                    target="_blank"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      session.githubConfigured
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    <FolderGit2 className="w-3.5 h-3.5" />
+                    <span>GitHub Releases: {session.githubConfigured ? 'Connected' : 'Setup Needed'}</span>
+                  </Link>
+
+                  <button
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+
+              {(!session.supabaseConfigured || !session.githubConfigured) && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>Configuration incomplete:</strong>{' '}
+                      {!session.supabaseConfigured &&
+                        'Set SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY. '}
+                      {!session.githubConfigured &&
+                        'Set GITHUB_TOKEN, GITHUB_REPO_OWNER, GITHUB_REPO_NAME, and GITHUB_RELEASE_TAG.'}
+                    </div>
+                  </div>
+                  <Link
+                    href="/api/system-status"
+                    target="_blank"
+                    className="px-3 py-1.5 rounded-lg bg-amber-200/80 hover:bg-amber-200 text-amber-950 font-semibold text-xs shrink-0 self-start sm:self-auto"
+                  >
+                    View Diagnostics
+                  </Link>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* Left 7 Cols: One-Step Uploader Form */}
+                <div className="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-200 bg-slate-50/70 p-1.5 gap-1">
+                    {[
+                      { id: 'slide' as const, label: 'Lecture Slide', icon: UploadCloud },
+                      { id: 'past_question' as const, label: 'Past Question', icon: FileText },
+                      { id: 'course' as const, label: 'Course / Syllabus', icon: BookOpen },
+                      { id: 'tutorial' as const, label: 'YouTube Tutorial', icon: Video },
+                    ].map((tab) => {
+                      const Icon = tab.icon;
+                      const active = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTab(tab.id);
+                            setUploadError('');
+                            setUploadSuccess(null);
+                          }}
+                          className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#7C3AED] text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white hover:text-[#6B21A8]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <form onSubmit={handleSubmit} className="p-6 sm:p-7 space-y-5">
+                    {uploadError && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{uploadError}</span>
+                      </div>
+                    )}
+
+                    {uploadSuccess && (
+                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm space-y-2.5">
+                        <div className="flex items-start gap-2.5 font-semibold">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{uploadSuccess.message}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 pl-6">
+                          {uploadSuccess.previewUrl && (
+                            <Link
+                              href={uploadSuccess.previewUrl}
+                              target="_blank"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                            >
+                              <span>Open In-Browser Viewer</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          )}
+                          {uploadSuccess.courseUrl && (
+                            <Link
+                              href={uploadSuccess.courseUrl}
+                              target="_blank"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors"
+                            >
+                              <span>View Course Page</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          )}
+                          {uploadSuccess.downloadUrl && (
+                            <a
+                              href={uploadSuccess.downloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors"
+                            >
+                              <span>GitHub Asset Link</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Step 1: Course Selection */}
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          1. Course Details
+                        </label>
+                        {activeTab !== 'course' && (
+                          <button
+                            type="button"
+                            onClick={() => setUseCustomCourse((prev) => !prev)}
+                            className="text-xs font-semibold text-[#7C3AED] hover:text-[#6B21A8] cursor-pointer"
+                          >
+                            {useCustomCourse ? 'Pick from existing courses' : '+ Enter new course code'}
+                          </button>
+                        )}
+                      </div>
+
+                      {!useCustomCourse && activeTab !== 'course' ? (
+                        <select
+                          value={selectedCourseCode}
+                          onChange={(e) => handleSelectCourse(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                        >
+                          {courseOptions.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.code} — {c.title} ({c.level}L)
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <input
+                            type="text"
+                            value={customCourseCode}
+                            onChange={(e) => handleCustomCodeChange(e.target.value)}
+                            placeholder="Course Code (e.g. PCG 501)"
+                            required
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                          />
+                          <input
+                            type="text"
+                            value={courseTitle}
+                            onChange={(e) => setCourseTitle(e.target.value)}
+                            placeholder="Course Title (e.g. Phytochemistry & Drug Discovery)"
+                            required
+                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <select
+                          value={level}
+                          onChange={(e) => setLevel(e.target.value)}
+                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                        >
+                          {LEVELS.map((l) => (
+                            <option key={l} value={l}>
+                              {l} Level
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={semester}
+                          onChange={(e) => setSemester(e.target.value)}
+                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                        >
+                          {SEMESTERS.map((s) => (
+                            <option key={s} value={s}>
+                              {s} Semester
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={department}
+                          onChange={(e) => setDepartment(e.target.value)}
+                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                        >
+                          {DEPARTMENTS.map((d) => (
+                            <option key={d} value={d}>
+                              {d.replace('Department of ', '')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Step 2: Type-Specific Fields */}
+                    {activeTab === 'slide' && (
+                      <div className="space-y-3">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          2. Slide / Lecture Details
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <input
+                            type="text"
+                            value={slideTitle}
+                            onChange={(e) => setSlideTitle(e.target.value)}
+                            placeholder="Slide title (e.g. Lecture 3: Beta-Lactam Antibiotics SAR)"
+                            required
+                            className="sm:col-span-3 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={999}
+                            value={totalPages}
+                            onChange={(e) => setTotalPages(e.target.value)}
+                            placeholder="Pages"
+                            title="Approximate page count"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {activeTab === 'past_question' && (
+                      <div className="space-y-3">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          2. Examination Paper Details
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            value={academicYear}
+                            onChange={(e) => setAcademicYear(e.target.value)}
+                            placeholder="Academic Session (e.g. 2024/2025)"
+                            required
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          />
+                          <select
+                            value={examType}
+                            onChange={(e) => setExamType(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          >
+                            {EXAM_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                          <input
+                            type="text"
+                            value={examiners}
+                            onChange={(e) => setExaminers(e.target.value)}
+                            placeholder="Examiners / Department"
+                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          />
+                          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={hasVerifiedSolutions}
+                              onChange={(e) => setHasVerifiedSolutions(e.target.checked)}
+                              className="w-4 h-4 accent-[#7C3AED] rounded"
+                            />
+                            <span>Verified Solutions</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeTab === 'course' && (
+                      <div className="space-y-3">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          2. Course Description
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={courseDescription}
+                          onChange={(e) => setCourseDescription(e.target.value)}
+                          placeholder="Brief course summary and key topics covered..."
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                        />
+                      </div>
+                    )}
+
+                    {activeTab === 'tutorial' && (
+                      <div className="space-y-3">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          2. Tutorial Content (Unlisted YouTube URL or Written Notes)
+                        </label>
+                        <input
+                          type="text"
+                          value={tutorialTitle}
+                          onChange={(e) => setTutorialTitle(e.target.value)}
+                          placeholder="Tutorial Title (e.g. IV Bolus Pharmacokinetics Made Easy)"
+                          required
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setTutorialType('video')}
+                            className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                              tutorialType === 'video'
+                                ? 'bg-[#F3E8FF] text-[#6B21A8] border-[#C084FC]'
+                                : 'bg-white text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            Unlisted YouTube Video URL
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTutorialType('text')}
+                            className={`py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                              tutorialType === 'text'
+                                ? 'bg-[#F3E8FF] text-[#6B21A8] border-[#C084FC]'
+                                : 'bg-white text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            Written Study Guide
+                          </button>
+                        </div>
+
+                        {tutorialType === 'video' ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="url"
+                              value={videoUrl}
+                              onChange={(e) => setVideoUrl(e.target.value)}
+                              placeholder="https://youtu.be/VIDEO_ID or https://www.youtube.com/watch?v=VIDEO_ID"
+                              required
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            />
+                            <p className="text-[11px] text-slate-500">
+                              Upload your video as <strong>Unlisted</strong> on YouTube and paste the URL here — saved directly to Supabase <code className="font-mono">video_url</code> with zero storage cost.
+                            </p>
+                          </div>
+                        ) : (
+                          <textarea
+                            rows={5}
+                            value={writtenContent}
+                            onChange={(e) => setWrittenContent(e.target.value)}
+                            placeholder="Write study guide notes in Markdown..."
+                            required
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] font-mono focus:outline-none focus:border-[#7C3AED]"
+                          />
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            value={tutorName}
+                            onChange={(e) => setTutorName(e.target.value)}
+                            placeholder="Tutor Name (e.g. Pharm. David Adeleke)"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          />
+                          <input
+                            type="text"
+                            value={duration}
+                            onChange={(e) => setDuration(e.target.value)}
+                            placeholder="Duration (e.g. 42:15 or 15 min read)"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Step 3: Drag & Drop PDF Zone */}
+                    {activeTab !== 'tutorial' && (
+                      <div className="space-y-2">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                          3. Drag &amp; Drop PDF File {activeTab === 'course' ? '(Optional Syllabus)' : ''}
+                        </label>
+
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setIsDragging(true);
+                          }}
+                          onDragLeave={() => setIsDragging(false)}
+                          onDrop={handleDrop}
+                          onClick={() => fileInputRef.current?.click()}
+                          className={`relative rounded-2xl border-2 border-dashed p-7 text-center transition-all cursor-pointer ${
+                            isDragging
+                              ? 'border-[#7C3AED] bg-[#FAF5FF] scale-[1.01]'
+                              : selectedFile
+                                ? 'border-emerald-300 bg-emerald-50/40'
+                                : 'border-slate-300 hover:border-[#7C3AED] hover:bg-[#FAF5FF]/50'
+                          }`}
+                        >
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".pdf,.pptx,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp"
+                            onChange={(e) => handleFileChosen(e.target.files?.[0] || null)}
+                            className="hidden"
+                          />
+
+                          {selectedFile ? (
+                            <div className="flex items-center justify-between gap-3 text-left bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                  <FileText className="w-5 h-5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-[#0F172A] truncate">
+                                    {selectedFile.name}
+                                  </p>
+                                  <p className="text-xs text-slate-500">
+                                    {formatFileSize(selectedFile.size)} • Ready to upload to GitHub Releases
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleFileChosen(null);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                title="Remove file"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <div className="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#7C3AED] flex items-center justify-center mx-auto">
+                                <UploadCloud className="w-6 h-6" />
+                              </div>
+                              <p className="text-sm font-semibold text-[#0F172A]">
+                                Drag &amp; drop your PDF here, or{' '}
+                                <span className="text-[#7C3AED] underline">browse files</span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Uploads directly to your public GitHub Release and saves the link in Supabase
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Progress Bar */}
+                    {uploading && (
+                      <div className="space-y-2 p-4 rounded-xl bg-[#FAF5FF] border border-[#E9D5FF]">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#6B21A8]">
+                          <span className="flex items-center gap-1.5">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>{uploadStepText || 'Uploading...'}</span>
+                          </span>
+                          <span>{uploadProgress}%</span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-purple-200/70 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#7C3AED] to-[#a855f7] transition-all duration-200"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={uploading}
+                      className="w-full py-3.5 px-5 rounded-xl bg-[#7C3AED] hover:bg-[#6B21A8] disabled:opacity-50 text-white font-bold text-sm shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {uploading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Uploading &amp; Saving...</span>
+                        </>
+                      ) : (
+                        <>
+                          <UploadCloud className="w-4 h-4" />
+                          <span>
+                            {activeTab === 'slide' && 'Upload Slide to GitHub Releases & Save in Supabase'}
+                            {activeTab === 'past_question' && 'Upload Past Question to GitHub Releases & Save in Supabase'}
+                            {activeTab === 'course' && 'Save Course in Supabase'}
+                            {activeTab === 'tutorial' && 'Save Tutorial in Supabase'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Right 5 Cols: Live Supabase Inventory */}
+                <div className="lg:col-span-5 bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                    <div>
+                      <h2 className="font-['Montserrat',sans-serif] text-sm font-bold text-[#0F172A]">
+                        Live Supabase Library
+                      </h2>
+                      <p className="text-[11px] text-slate-500">
+                        {dbCourses.length} courses • {dbSlides.length} slides • {dbPastQuestions.length} past Qs • {dbTutorials.length} tutorials
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadRecords}
+                      disabled={loadingRecords}
+                      className="p-2 rounded-lg text-slate-500 hover:text-[#7C3AED] hover:bg-purple-50 transition-colors cursor-pointer"
+                      title="Refresh records"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${loadingRecords ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
+                    {loadingRecords && dbSlides.length === 0 && dbPastQuestions.length === 0 ? (
+                      <div className="p-10 text-center text-slate-400 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#7C3AED]" />
+                        Loading Supabase records...
+                      </div>
+                    ) : dbSlides.length === 0 && dbPastQuestions.length === 0 && dbTutorials.length === 0 ? (
+                      <div className="p-10 text-center space-y-2">
+                        <p className="text-sm font-semibold text-slate-700">No live records loaded</p>
+                        <p className="text-xs text-slate-500">
+                          Drop your first PDF on the left to upload to GitHub Releases and save in Supabase.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        {dbSlides.slice(0, 12).map((s) => (
+                          <div
+                            key={s.id}
+                            className="p-4 flex items-start justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <span className="px-2 py-0.5 rounded-md bg-[#F3E8FF] text-[#6B21A8] text-[10px] font-bold">
+                                  SLIDE • {s.course_code}
+                                </span>
+                                <span className="text-[10px] text-slate-400">{s.file_size}</span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#0F172A] truncate">
+                                {s.title}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Link
+                                href={`/viewer/${s.id}`}
+                                target="_blank"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#7C3AED] hover:bg-purple-50"
+                                title="Preview PDF"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRecord('slide', s.id, s.title)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Delete slide"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {dbPastQuestions.slice(0, 10).map((pq) => (
+                          <div
+                            key={pq.id}
+                            className="p-4 flex items-start justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10px] font-bold">
+                                  PQ • {pq.course_code}
+                                </span>
+                                <span className="text-[10px] text-slate-400">{pq.academic_year}</span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#0F172A] truncate">
+                                {pq.course_title}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Link
+                                href={`/past-questions/${pq.id}`}
+                                target="_blank"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#7C3AED] hover:bg-purple-50"
+                                title="Preview Past Question"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteRecord(
+                                    'past_question',
+                                    pq.id,
+                                    `${pq.course_code} (${pq.academic_year})`
+                                  )
+                                }
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Delete past question"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {dbTutorials.slice(0, 8).map((tut) => (
+                          <div
+                            key={tut.id}
+                            className="p-4 flex items-start justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
+                                  {tut.content_type === 'video' ? 'YOUTUBE' : 'GUIDE'} • {tut.course_code}
+                                </span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#0F172A] truncate">
+                                {tut.title}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Link
+                                href={`/tutorials/${tut.id}`}
+                                target="_blank"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#7C3AED] hover:bg-purple-50"
+                                title="Open tutorial"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRecord('tutorial', tut.id, tut.title)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Delete tutorial"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

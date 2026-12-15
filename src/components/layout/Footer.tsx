@@ -63,6 +63,7 @@ export default function Footer() {
               <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacology & Tox</Link></li>
               <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacognosy & Herbal</Link></li>
               <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Clinical Pharmacy</Link></li>
+              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Social & Administrative</Link></li>
             </ul>
           </div>
 
