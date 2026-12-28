@@ -61,15 +61,15 @@ export default function TutorialsPage() {
   const hasActiveFilters = search.trim().length > 0 || contentType !== 'all';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
+    <div className="min-h-screen flex flex-col bg-[#f8f9ff] overflow-x-hidden">
       <Header />
 
       <main className="flex-1 pt-24 pb-20">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
           {/* Header Banner */}
           <div className="pb-8 border-b border-slate-200 flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div>
-              <h1 className="font-['Montserrat',sans-serif] text-3xl sm:text-4xl font-bold text-[#0F172A] tracking-tight">
+            <div className="min-w-0">
+              <h1 className="font-['Montserrat',sans-serif] text-2xl sm:text-4xl font-bold text-[#0F172A] tracking-tight break-words">
                 Academic Tutorials
               </h1>
               <p className="text-slate-600 text-sm sm:text-base mt-2 max-w-3xl">
@@ -88,15 +88,15 @@ export default function TutorialsPage() {
           </div>
 
           {/* Search & Content Type Filter Bar (Stitch UI input styling) */}
-          <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-slate-200 my-8 space-y-4">
-            <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-slate-200 my-8 space-y-4 overflow-hidden">
+            <div className="flex flex-col lg:flex-row gap-3.5 lg:gap-4 items-stretch lg:items-center justify-between min-w-0">
               {/* Typing-Responsive Stitch Search Input */}
-              <div className="w-full sm:max-w-md">
+              <div className="w-full lg:max-w-md min-w-0">
                 <StitchSearchBar
                   value={search}
                   onChange={setSearch}
                   onClear={() => setSearch('')}
-                  placeholder="Search topics, courses, or tutor names..."
+                  placeholder="Search topics, courses, or tutors..."
                   size="md"
                   showDropdown={false}
                   showKbdHint={true}
@@ -104,10 +104,11 @@ export default function TutorialsPage() {
               </div>
 
               {/* Content Type Filter Pills */}
-              <div className="flex items-center gap-2 self-start sm:self-auto overflow-x-auto scrollbar-none">
+              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto min-w-0">
                 <button
+                  type="button"
                   onClick={() => setContentType('all')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     contentType === 'all'
                       ? 'bg-[#7C3AED] text-white shadow-xs'
                       : 'bg-slate-100 hover:bg-[#F3E8FF] text-slate-700 hover:text-[#6B21A8]'
@@ -116,25 +117,27 @@ export default function TutorialsPage() {
                   All Resources
                 </button>
                 <button
+                  type="button"
                   onClick={() => setContentType('video')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                     contentType === 'video'
                       ? 'bg-[#7C3AED] text-white shadow-xs'
                       : 'bg-slate-100 hover:bg-[#F3E8FF] text-slate-700 hover:text-[#6B21A8]'
                   }`}
                 >
-                  <Video className="w-3.5 h-3.5" />
+                  <Video className="w-3.5 h-3.5 shrink-0" />
                   <span>Video Tutorials</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setContentType('text')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                  className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                     contentType === 'text'
                       ? 'bg-[#7C3AED] text-white shadow-xs'
                       : 'bg-slate-100 hover:bg-[#F3E8FF] text-slate-700 hover:text-[#6B21A8]'
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" />
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
                   <span>Written Guides</span>
                 </button>
               </div>
@@ -177,7 +180,7 @@ export default function TutorialsPage() {
           </div>
 
           {/* Results Summary */}
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
             <span className="text-sm font-semibold text-slate-700">
               Found <strong className="text-[#630ed4]">{tutorials.length}</strong> tutorial{tutorials.length !== 1 ? 's' : ''}
             </span>
@@ -197,7 +200,7 @@ export default function TutorialsPage() {
             {tutorials.map((item) => (
               <div
                 key={item.id}
-                className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-[#C084FC]/70 transition-all flex flex-col justify-between group"
+                className="min-w-0 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-[#C084FC]/70 transition-all flex flex-col justify-between group"
               >
                 {/* Header Graphic / Thumbnail */}
                 {item.content_type === 'video' ? (
@@ -251,45 +254,45 @@ export default function TutorialsPage() {
                 )}
 
                 {/* Content Details */}
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
+                <div className="p-5 flex-1 flex flex-col justify-between min-w-0">
+                  <div className="min-w-0">
                     <h3
                       onClick={() => (item.content_type === 'video' ? setActiveVideo(item) : setActiveGuide(item))}
-                      className="font-['Montserrat',sans-serif] font-bold text-sm sm:text-base text-[#0F172A] group-hover:text-[#630ed4] transition-colors cursor-pointer line-clamp-2 mb-2"
+                      className="font-['Montserrat',sans-serif] font-bold text-sm sm:text-base text-[#0F172A] group-hover:text-[#630ed4] transition-colors cursor-pointer line-clamp-2 break-words mb-2"
                     >
                       {item.title}
                     </h3>
 
-                    <div className="space-y-1 mb-4 text-xs text-slate-500">
-                      <div className="flex items-center gap-1.5 font-medium text-slate-700">
-                        <UserCheck className="w-3.5 h-3.5 text-[#7C3AED]" />
+                    <div className="space-y-1 mb-4 text-xs text-slate-500 min-w-0">
+                      <div className="flex items-center gap-1.5 font-medium text-slate-700 min-w-0">
+                        <UserCheck className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
                         <span className="truncate">{item.tutor_name || 'Academic Committee Lead'}</span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <Building className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="truncate">{item.course_title || 'Pharmaceutical Chemistry'}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Actions & Metrics */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
+                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400 flex items-center gap-1 shrink-0">
                       <Eye className="w-3.5 h-3.5" />
                       {(item.views || 1200).toLocaleString()} views
                     </span>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3 shrink-0">
                       <Link
                         href={`/tutorials/${item.id}`}
-                        className="text-xs font-semibold text-slate-500 hover:text-[#630ed4] transition-colors"
+                        className="text-xs font-semibold text-slate-500 hover:text-[#630ed4] transition-colors whitespace-nowrap"
                         title="Open Dedicated Page"
                       >
                         Open Page
                       </Link>
                       <button
                         onClick={() => (item.content_type === 'video' ? setActiveVideo(item) : setActiveGuide(item))}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#7C3AED] hover:text-[#6B21A8]"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#7C3AED] hover:text-[#6B21A8] whitespace-nowrap"
                       >
                         <span>{item.content_type === 'video' ? 'Watch' : 'Read'}</span>
                         <Play className="w-3 h-3 fill-current ml-0.5" />
@@ -317,16 +320,17 @@ export default function TutorialsPage() {
 
           {/* Video Modal Player */}
           {activeVideo && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/80 backdrop-blur-sm">
               <div className="relative w-full max-w-4xl bg-black rounded-2xl overflow-hidden shadow-2xl">
-                <div className="p-4 bg-slate-900 flex items-center justify-between text-white">
-                  <div>
-                    <h3 className="font-bold text-sm sm:text-base">{activeVideo.title}</h3>
-                    <p className="text-xs text-slate-400">{activeVideo.tutor_name}</p>
+                <div className="p-4 bg-slate-900 flex items-center justify-between gap-3 text-white">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm sm:text-base truncate">{activeVideo.title}</h3>
+                    <p className="text-xs text-slate-400 truncate">{activeVideo.tutor_name}</p>
                   </div>
                   <button
                     onClick={() => setActiveVideo(null)}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0"
+                    aria-label="Close video player"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -346,20 +350,21 @@ export default function TutorialsPage() {
 
           {/* Text Guide Modal Reader */}
           {activeGuide && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/70 backdrop-blur-sm">
               <div className="relative w-full max-w-3xl bg-white rounded-2xl overflow-hidden shadow-2xl max-h-[85vh] flex flex-col">
-                <div className="p-4 sm:p-6 bg-[#03152D] text-white flex items-center justify-between">
-                  <div>
+                <div className="p-4 sm:p-6 bg-[#03152D] text-white flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <span className="text-[10px] uppercase tracking-wider text-[#C084FC] font-bold">
                       {activeGuide.course_code} Study Guide
                     </span>
-                    <h3 className="font-['Montserrat',sans-serif] font-bold text-base sm:text-lg text-white">
+                    <h3 className="font-['Montserrat',sans-serif] font-bold text-base sm:text-lg text-white break-words">
                       {activeGuide.title}
                     </h3>
                   </div>
                   <button
                     onClick={() => setActiveGuide(null)}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0"
+                    aria-label="Close study guide"
                   >
                     <X className="w-5 h-5" />
                   </button>

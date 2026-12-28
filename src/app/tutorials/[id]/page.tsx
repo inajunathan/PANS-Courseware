@@ -119,27 +119,27 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
     .slice(0, 3);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
+    <div className="min-h-screen flex flex-col bg-[#f8f9ff] overflow-x-hidden">
       <Header />
 
       <main className="flex-1 pt-20 pb-16">
         {/* Breadcrumb Navigation */}
         <div className="bg-white border-b border-slate-200 px-6 sm:px-8 lg:px-8 py-3.5 mb-6">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <Link
               href="/tutorials"
               className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#630ed4] transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Tutorials Hub</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Back to Tutorials</span>
             </Link>
 
-            <div className="flex items-center gap-2 sm:gap-3 text-xs text-slate-500">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="px-2.5 py-0.5 rounded-full bg-[#F3E8FF] text-[#6B21A8] font-bold font-['Montserrat',sans-serif]">
                 {tutorial.course_code || 'PCH 401'}
               </span>
               <span>•</span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1 whitespace-nowrap">
                 <Clock className="w-3.5 h-3.5 text-[#7C3AED]" />
                 <span>{tutorial.duration || '45 min'}</span>
               </span>
@@ -150,7 +150,7 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Main Stage: Player or Guide Reader (2 Columns) */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 space-y-6 min-w-0">
               {tutorial.content_type === 'video' ? (
                 <div className="bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-800">
                   <div className="relative aspect-video w-full flex items-center justify-center bg-black">
@@ -167,26 +167,26 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/30" />
 
-                    <div className="absolute flex flex-col items-center text-center p-6 max-w-lg z-10">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#7C3AED] hover:bg-[#6B21A8] text-white flex items-center justify-center shadow-xl mb-4 transition-all hover:scale-110 cursor-pointer">
-                        <Play className="w-8 h-8 sm:w-10 sm:h-10 ml-1 fill-current" />
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 sm:p-6 max-w-lg mx-auto z-10">
+                      <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#7C3AED] hover:bg-[#6B21A8] text-white flex items-center justify-center shadow-xl mb-2.5 sm:mb-4 transition-all hover:scale-110 cursor-pointer shrink-0">
+                        <Play className="w-6 h-6 sm:w-8 sm:h-8 ml-0.5 fill-current" />
                       </div>
-                      <p className="text-white font-['Montserrat',sans-serif] font-bold text-lg sm:text-xl drop-shadow-md">
+                      <p className="text-white font-['Montserrat',sans-serif] font-bold text-sm sm:text-xl drop-shadow-md line-clamp-2">
                         {tutorial.title}
                       </p>
-                      <span className="text-purple-200 text-xs mt-1">
+                      <span className="hidden sm:inline text-purple-200 text-xs mt-1">
                         Click to start video stream with student-led annotations
                       </span>
                     </div>
 
-                    <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded bg-black/80 text-xs font-mono font-bold text-white">
+                    <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded bg-black/80 text-[11px] sm:text-xs font-mono font-bold text-white">
                       {tutorial.duration || '45:00'}
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="bg-white rounded-3xl p-6 sm:p-10 shadow-xs border border-slate-200">
-                  <div className="flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-3xl p-5 sm:p-10 shadow-xs border border-slate-200 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-4">
                     <span className="px-3 py-1 rounded-full bg-[#7C3AED] text-white text-xs font-bold uppercase tracking-wider">
                       Interactive Text Study Guide
                     </span>
@@ -258,7 +258,7 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
             </div>
 
             {/* Sidebar: Details, Resources & Recommended Tutorials (1 Column) */}
-            <div className="space-y-6">
+            <div className="space-y-6 min-w-0">
               {/* Quick Actions Card */}
               <div className="bg-white rounded-3xl p-6 shadow-xs border border-slate-200">
                 <h3 className="font-['Montserrat',sans-serif] text-sm font-bold text-slate-900 mb-4 uppercase tracking-wider">
