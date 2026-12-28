@@ -6,7 +6,12 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import StitchSearchBar from '@/components/search/StitchSearchBar';
 import { fetchTutorials, DbTutorial } from '@/lib/tutorialsService';
-import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl, getYouTubeWatchUrl } from '@/lib/youtube';
+import {
+  extractYouTubeVideoId,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  getYouTubeWatchUrl,
+} from '@/lib/youtube';
 import { 
   Play, 
   Clock, 
@@ -31,24 +36,57 @@ export default function TutorialsPage() {
   const [search, setSearch] = useState('');
   const [activeVideo, setActiveVideo] = useState<DbTutorial | null>(null);
   const [activeGuide, setActiveGuide] = useState<DbTutorial | null>(null);
+  const [youtubeViews, setYoutubeViews] = useState<Record<string, number>>({});
 
   useEffect(() => {
+    let isCurrent = true;
+
     async function loadData() {
       setLoading(true);
       const res = await fetchTutorials({
         contentType: contentType,
         searchQuery: search
       });
+      if (!isCurrent) return;
       setTutorials(res.data);
       setFromDatabase(res.fromDatabase);
       setLoading(false);
+
+      // Fetch real YouTube view counts for all video tutorials
+      const videoIds = Array.from(
+        new Set(
+          res.data
+            .filter((t) => t.content_type === 'video')
+            .map((t) => extractYouTubeVideoId(t.video_url))
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      if (videoIds.length > 0) {
+        try {
+          const ytRes = await fetch(
+            `/api/youtube-views?ids=${encodeURIComponent(videoIds.join(','))}`
+          );
+          if (ytRes.ok && isCurrent) {
+            const json = await ytRes.json();
+            if (json?.views && typeof json.views === 'object') {
+              setYoutubeViews((prev) => ({ ...prev, ...json.views }));
+            }
+          }
+        } catch (err) {
+          console.warn('Failed to fetch YouTube views:', err);
+        }
+      }
     }
 
     const timer = setTimeout(() => {
       loadData();
     }, 60);
 
-    return () => clearTimeout(timer);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
   }, [contentType, search]);
 
   const resetFilters = () => {
@@ -276,10 +314,22 @@ export default function TutorialsPage() {
 
                   {/* Actions & Metrics */}
                   <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400 flex items-center gap-1 shrink-0">
-                      <Eye className="w-3.5 h-3.5" />
-                      {(item.views || 1200).toLocaleString()} views
-                    </span>
+                    {(() => {
+                      const videoId =
+                        item.content_type === 'video'
+                          ? extractYouTubeVideoId(item.video_url)
+                          : null;
+                      const displayViews =
+                        videoId && typeof youtubeViews[videoId] === 'number'
+                          ? youtubeViews[videoId]
+                          : item.views ?? 0;
+                      return (
+                        <span className="text-xs text-slate-400 flex items-center gap-1 shrink-0">
+                          <Eye className="w-3.5 h-3.5" />
+                          {displayViews.toLocaleString()} view{displayViews === 1 ? '' : 's'}
+                        </span>
+                      );
+                    })()}
 
                     <div className="flex items-center gap-3 shrink-0">
                       <Link

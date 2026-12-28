@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { tutorialsData } from '@/data/tutorialsData';
 import { fetchTutorials } from '@/lib/tutorialsService';
-import { getYouTubeThumbnailUrl } from '@/lib/youtube';
+import { extractYouTubeVideoId, getYouTubeThumbnailUrl } from '@/lib/youtube';
 import { TutorialVideo } from '@/types';
 import { Play, Clock, Eye, ArrowRight, UserCheck } from 'lucide-react';
 
@@ -22,19 +22,47 @@ export default function TutorialShowcaseSection() {
       try {
         const res = await fetchTutorials({ contentType: 'video' });
         if (isCurrent && res.fromDatabase && res.data.length > 0) {
-          const mapped: TutorialVideo[] = res.data.slice(0, 3).map((t) => ({
-            id: t.id,
-            title: t.title,
-            courseCode: t.course_code || 'COURSE',
-            level: '400',
-            tutor: t.tutor_name || 'PANS Academic Committee',
-            tutorRole: t.department || 'Faculty of Pharmacy',
-            duration: t.duration || '30:00',
-            views: t.views || 0,
-            thumbnail: getYouTubeThumbnailUrl(t.video_url),
-            category: t.course_title || t.department || 'Pharmacy Tutorial',
-            notesAvailable: Boolean(t.written_content),
-          }));
+          const topThree = res.data.slice(0, 3);
+          const videoIds = topThree
+            .map((t) => extractYouTubeVideoId(t.video_url))
+            .filter((id): id is string => Boolean(id));
+
+          let ytViews: Record<string, number> = {};
+          if (videoIds.length > 0) {
+            try {
+              const ytRes = await fetch(
+                `/api/youtube-views?ids=${encodeURIComponent(videoIds.join(','))}`
+              );
+              if (ytRes.ok) {
+                const json = await ytRes.json();
+                if (json?.views) ytViews = json.views;
+              }
+            } catch {
+              // Keep database fallback views
+            }
+          }
+
+          if (!isCurrent) return;
+          const mapped: TutorialVideo[] = topThree.map((t) => {
+            const vid = extractYouTubeVideoId(t.video_url);
+            const liveViews =
+              vid && typeof ytViews[vid] === 'number'
+                ? ytViews[vid]
+                : t.views ?? 0;
+            return {
+              id: t.id,
+              title: t.title,
+              courseCode: t.course_code || 'COURSE',
+              level: '400',
+              tutor: t.tutor_name || 'PANS Academic Committee',
+              tutorRole: t.department || 'Faculty of Pharmacy',
+              duration: t.duration || '30:00',
+              views: liveViews,
+              thumbnail: getYouTubeThumbnailUrl(t.video_url),
+              category: t.course_title || t.department || 'Pharmacy Tutorial',
+              notesAvailable: Boolean(t.written_content),
+            };
+          });
           setTutorials(mapped);
         }
       } catch (err) {
@@ -208,7 +236,7 @@ export default function TutorialShowcaseSection() {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Eye className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{video.views}</span>
+                      <span>{video.views.toLocaleString()}</span>
                     </div>
                   </div>
                 </div>

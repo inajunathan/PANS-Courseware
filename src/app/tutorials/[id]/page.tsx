@@ -4,7 +4,12 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import { fetchTutorials, fetchTutorialById } from '@/lib/tutorialsService';
-import { getYouTubeEmbedUrl, getYouTubeWatchUrl } from '@/lib/youtube';
+import {
+  extractYouTubeVideoId,
+  getYouTubeEmbedUrl,
+  getYouTubeWatchUrl,
+} from '@/lib/youtube';
+import { fetchYouTubeViewCounts } from '@/lib/youtubeStats';
 import {
   ArrowLeft,
   Play,
@@ -122,6 +127,18 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
     tutorial.content_type === 'video'
       ? getYouTubeWatchUrl(tutorial.video_url)
       : null;
+
+  const youtubeVideoId =
+    tutorial.content_type === 'video'
+      ? extractYouTubeVideoId(tutorial.video_url)
+      : null;
+  const youtubeCounts = youtubeVideoId
+    ? await fetchYouTubeViewCounts([youtubeVideoId])
+    : {};
+  const displayViews =
+    youtubeVideoId && typeof youtubeCounts[youtubeVideoId] === 'number'
+      ? youtubeCounts[youtubeVideoId]
+      : tutorial.views ?? 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff] overflow-x-hidden">
@@ -258,7 +275,9 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
                   <span>•</span>
                   <div className="flex items-center gap-1.5 text-slate-500">
                     <Eye className="w-4 h-4" />
-                    <span>{(tutorial.views || 1450).toLocaleString()} student views</span>
+                    <span>
+                      {displayViews.toLocaleString()} {youtubeVideoId ? 'YouTube' : 'student'} view{displayViews === 1 ? '' : 's'}
+                    </span>
                   </div>
                 </div>
               </div>

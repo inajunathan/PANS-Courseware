@@ -7,7 +7,8 @@ import CourseDetailsClient from '@/components/courses/CourseDetailsClient';
 import { fetchCourseByCode } from '@/lib/coursesService';
 import { fetchPastQuestionsByCourse } from '@/lib/pastQuestionsService';
 import { fetchTutorials } from '@/lib/tutorialsService';
-import { getYouTubeThumbnailUrl } from '@/lib/youtube';
+import { extractYouTubeVideoId, getYouTubeThumbnailUrl } from '@/lib/youtube';
+import { fetchYouTubeViewCounts } from '@/lib/youtubeStats';
 import { coursesData } from '@/data/coursesData';
 import { TutorialVideo } from '@/types';
 import { ArrowLeft, BookOpen } from 'lucide-react';
@@ -93,12 +94,19 @@ export default async function CourseDetailsPage({ params }: PageProps) {
   const { data: allTutorials } = await fetchTutorials();
   const normalizedCourseKey = course.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  const relatedTutorials: TutorialVideo[] = allTutorials
-    .filter(
-      (t) =>
-        (t.course_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === normalizedCourseKey
-    )
-    .map((t) => ({
+  const matchingTutorials = allTutorials.filter(
+    (t) =>
+      (t.course_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === normalizedCourseKey
+  );
+  const ytVideoIds = matchingTutorials
+    .map((t) => extractYouTubeVideoId(t.video_url))
+    .filter((id): id is string => Boolean(id));
+  const ytViewCounts =
+    ytVideoIds.length > 0 ? await fetchYouTubeViewCounts(ytVideoIds) : {};
+
+  const relatedTutorials: TutorialVideo[] = matchingTutorials.map((t) => {
+    const vid = extractYouTubeVideoId(t.video_url);
+    return {
       id: t.id,
       title: t.title,
       courseCode: t.course_code || course.code,
@@ -106,11 +114,12 @@ export default async function CourseDetailsPage({ params }: PageProps) {
       tutor: t.tutor_name || 'PANS Academic Committee',
       tutorRole: t.department || course.department,
       duration: t.duration || '30:00',
-      views: t.views || 0,
+      views: vid && typeof ytViewCounts[vid] === 'number' ? ytViewCounts[vid] : t.views ?? 0,
       thumbnail: getYouTubeThumbnailUrl(t.video_url),
       category: t.course_title || course.department,
       notesAvailable: Boolean(t.written_content),
-    }));
+    };
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
