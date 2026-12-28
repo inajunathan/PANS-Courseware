@@ -406,7 +406,7 @@ export default function CourseDetailsClient({
                       {tut.title}
                     </h3>
                     <p className="text-xs text-slate-500 mb-4">
-                      By {tut.tutor} ({tut.tutorRole})
+                      Tutor: <span className="font-medium text-slate-700">{tut.tutor}</span>
                     </p>
                     <Link
                       href={`/tutorials/${tut.id}`}

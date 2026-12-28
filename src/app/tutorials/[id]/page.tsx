@@ -16,7 +16,6 @@ import {
   Clock,
   Eye,
   Video,
-  UserCheck,
   Building,
   BookOpen,
   Sparkles,
@@ -263,8 +262,8 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
                 </h1>
 
                 <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-600 pt-4 border-t border-slate-100">
-                  <div className="flex items-center gap-1.5 font-medium text-slate-800">
-                    <UserCheck className="w-4 h-4 text-[#7C3AED]" />
+                  <div className="font-medium text-slate-800">
+                    <span className="text-slate-500 font-normal">Tutor: </span>
                     <span>{tutorial.tutor_name || 'Academic Committee Lead'}</span>
                   </div>
                   <span>•</span>

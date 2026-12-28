@@ -6,7 +6,7 @@ import { tutorialsData } from '@/data/tutorialsData';
 import { fetchTutorials } from '@/lib/tutorialsService';
 import { extractYouTubeVideoId, getYouTubeThumbnailUrl } from '@/lib/youtube';
 import { TutorialVideo } from '@/types';
-import { Play, Clock, Eye, ArrowRight, UserCheck } from 'lucide-react';
+import { Play, Clock, Eye, ArrowRight } from 'lucide-react';
 
 export default function TutorialShowcaseSection() {
   const [tutorials, setTutorials] = useState<TutorialVideo[]>(() => tutorialsData.slice(0, 3));
@@ -137,7 +137,7 @@ export default function TutorialShowcaseSection() {
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10">
           <div>
             <h2 className="font-['Montserrat',sans-serif] text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
-              Master Difficult Concepts with Peer Scholars
+              Understand Tough Topics with Video Tutorials
             </h2>
             <p className="text-slate-600 text-sm sm:text-base mt-1">
               Step-by-step video breakdowns of reaction mechanisms, pharmacokinetics calculations, and pharmacology pathways.
@@ -229,10 +229,10 @@ export default function TutorialShowcaseSection() {
                     </h3>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="truncate font-medium">{video.tutor}</span>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <div className="truncate">
+                      <span className="text-slate-400">Tutor: </span>
+                      <span className="font-medium text-slate-700">{video.tutor}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Eye className="w-3.5 h-3.5 text-slate-400" />

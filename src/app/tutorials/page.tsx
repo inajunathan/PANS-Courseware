@@ -17,7 +17,6 @@ import {
   Clock, 
   Eye, 
   Video, 
-  UserCheck, 
   BookOpen, 
   X, 
   FileText, 
@@ -301,9 +300,9 @@ export default function TutorialsPage() {
                     </h3>
 
                     <div className="space-y-1 mb-4 text-xs text-slate-500 min-w-0">
-                      <div className="flex items-center gap-1.5 font-medium text-slate-700 min-w-0">
-                        <UserCheck className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
-                        <span className="truncate">{item.tutor_name || 'Academic Committee Lead'}</span>
+                      <div className="truncate font-medium text-slate-700">
+                        <span className="text-slate-500 font-normal">Tutor: </span>
+                        <span>{item.tutor_name || 'Academic Committee Lead'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 min-w-0">
                         <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
