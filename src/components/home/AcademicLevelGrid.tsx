@@ -114,26 +114,31 @@ export default function AcademicLevelGrid() {
   const [isMobile, setIsMobile] = useState(false);
   const cardsRef = useRef<(HTMLAnchorElement | null)[]>([]);
 
-  // Detect mobile viewport (< 768px)
+  // Detect mobile viewport (< 768px, single-column layout)
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (mobile) {
+        setHoveredLevel(null);
+      }
     };
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Track scroll position on mobile viewport only
+  // Track scroll position on mobile viewport only so exactly one card in view is active at a time
   useEffect(() => {
     if (!isMobile) {
       setActiveScrollLevel(null);
       return;
     }
 
-    let rafId: number;
+    let rafId = 0;
 
     const handleScroll = () => {
+      cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         const viewportCenter = window.innerHeight * 0.5;
         let closestLevel: string | null = null;
@@ -152,7 +157,7 @@ export default function AcademicLevelGrid() {
           }
         });
 
-        // Activate if the card is in the central reading zone on mobile
+        // Activate only the single card closest to the central reading zone on mobile
         const maxThreshold = window.innerHeight * 0.45;
         if (closestLevel && minDistance < maxThreshold) {
           setActiveScrollLevel(closestLevel);
@@ -195,11 +200,11 @@ export default function AcademicLevelGrid() {
         {/* 6 Level Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {levels.map((item, index) => {
-            // Desktop: Pure hover (returns to static resting state immediately on cursor leave)
-            // Mobile: Scroll-driven activation when card is in focal view + touch
-            const isHovered = hoveredLevel === item.level;
-            const isScrollActive = isMobile && activeScrollLevel === item.level;
-            const isCardActive = isMobile ? (isScrollActive || isHovered) : isHovered;
+            // Desktop: Pure pointer hover (returns to resting state on cursor leave)
+            // Mobile: Strictly scroll-driven — only ONE card in focal view is active at a time
+            const isCardActive = isMobile
+              ? activeScrollLevel === item.level
+              : hoveredLevel === item.level;
             const levelNum = item.level.replace('L', '');
 
             return (
@@ -209,17 +214,20 @@ export default function AcademicLevelGrid() {
                   cardsRef.current[index] = el;
                 }}
                 href={`/courses?level=${levelNum}`}
-                onMouseEnter={() => setHoveredLevel(item.level)}
-                onMouseLeave={() => setHoveredLevel(null)}
-                onTouchStart={() => setHoveredLevel(item.level)}
-                className={`group relative overflow-hidden rounded-2xl p-6 transition-all duration-500 ease-out flex flex-col justify-between border shadow-sm ${
+                onMouseEnter={() => {
+                  if (!isMobile) setHoveredLevel(item.level);
+                }}
+                onMouseLeave={() => {
+                  if (!isMobile) setHoveredLevel(null);
+                }}
+                className={`group relative overflow-hidden rounded-2xl p-6 transition-all duration-300 ease-out flex flex-col justify-between border shadow-sm ${
                   isMobile
                     ? isCardActive
                       ? 'scale-[1.03] shadow-2xl z-10'
                       : 'scale-[0.95] opacity-90'
                     : isCardActive
                     ? '-translate-y-1.5 shadow-xl'
-                    : 'hover:-translate-y-1.5 hover:shadow-xl'
+                    : 'md:hover:-translate-y-1.5 md:hover:shadow-xl'
                 }`}
                 style={{
                   background: 'linear-gradient(135deg, rgb(237, 228, 255) 0%, rgb(244, 237, 255) 50%, rgb(250, 245, 255) 100%)',
@@ -231,7 +239,7 @@ export default function AcademicLevelGrid() {
               >
                 {/* Signature Deep Purple Gradient Active / Hover Overlay */}
                 <div
-                  className={`absolute inset-0 rounded-2xl pointer-events-none transition-opacity duration-500 ease-out ${
+                  className={`absolute inset-0 rounded-2xl pointer-events-none transition-opacity duration-300 ease-out ${
                     isCardActive ? 'opacity-100' : 'opacity-0'
                   }`}
                   style={{
@@ -241,10 +249,10 @@ export default function AcademicLevelGrid() {
 
                 {/* Subtle Decorative Molecular Watermark */}
                 <div
-                  className={`absolute -right-6 -bottom-6 w-36 h-36 pointer-events-none transition-all duration-500 transform ${
+                  className={`absolute -right-6 -bottom-6 w-36 h-36 pointer-events-none transition-all duration-300 transform ${
                     isCardActive
                       ? 'opacity-30 text-purple-200 rotate-12 scale-110'
-                      : 'opacity-15 text-[#6B21A8] group-hover:opacity-30 group-hover:text-purple-200 group-hover:rotate-12 group-hover:scale-110'
+                      : 'opacity-15 text-[#6B21A8]'
                   }`}
                 >
                   {item.watermark}
@@ -255,7 +263,7 @@ export default function AcademicLevelGrid() {
                   <div className="flex items-center justify-between mb-4">
                     <span
                       className={`font-['Montserrat',sans-serif] text-3xl font-extrabold tracking-tight transition-colors duration-300 ${
-                        isCardActive ? 'text-white' : 'text-[#581c87] group-hover:text-white'
+                        isCardActive ? 'text-white' : 'text-[#581c87]'
                       }`}
                     >
                       {item.level}
@@ -264,11 +272,11 @@ export default function AcademicLevelGrid() {
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full transition-all duration-300 backdrop-blur-sm ${
                         isCardActive
                           ? 'bg-white/25 text-white border border-white/40 shadow-xs'
-                          : 'bg-[#e9d5ff]/80 text-[#581c87] border border-[#c084fc]/40 group-hover:bg-white/25 group-hover:text-white group-hover:border-white/40'
+                          : 'bg-[#e9d5ff]/80 text-[#581c87] border border-[#c084fc]/40'
                       }`}
                     >
                       <FolderOpen className={`w-3.5 h-3.5 transition-colors ${
-                        isCardActive ? 'text-purple-200' : 'text-[#7C3AED] group-hover:text-purple-200'
+                        isCardActive ? 'text-purple-200' : 'text-[#7C3AED]'
                       }`} />
                       <span>{item.coursesCount} Courses</span>
                     </span>
@@ -277,14 +285,14 @@ export default function AcademicLevelGrid() {
                   {/* Title & Description */}
                   <h3
                     className={`font-['Montserrat',sans-serif] text-lg font-bold transition-colors duration-300 mb-2 ${
-                      isCardActive ? 'text-white' : 'text-[#581c87] group-hover:text-white'
+                      isCardActive ? 'text-white' : 'text-[#581c87]'
                     }`}
                   >
                     {item.name}
                   </h3>
                   <p
                     className={`text-xs sm:text-sm line-clamp-2 leading-relaxed mb-6 transition-colors duration-300 ${
-                      isCardActive ? 'text-[#f3e8ff]' : 'text-slate-600 group-hover:text-[#f3e8ff]'
+                      isCardActive ? 'text-[#f3e8ff]' : 'text-slate-600'
                     }`}
                   >
                     {item.description}
@@ -296,7 +304,7 @@ export default function AcademicLevelGrid() {
                   className={`relative z-10 pt-4 flex items-center justify-between text-xs sm:text-sm font-medium border-t transition-colors duration-300 ${
                     isCardActive
                       ? 'border-white/20 text-white'
-                      : 'border-[#d8b4fe]/50 text-[#581c87] group-hover:border-white/20 group-hover:text-white'
+                      : 'border-[#d8b4fe]/50 text-[#581c87]'
                   }`}
                 >
                   <span>{item.semesters}</span>
@@ -304,10 +312,10 @@ export default function AcademicLevelGrid() {
                     className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 shadow-sm ${
                       isCardActive
                         ? 'bg-white/25 border border-white/40 text-white shadow-[0_0_12px_rgba(255,255,255,0.4)] translate-x-1'
-                        : 'bg-white/80 border border-[#c084fc]/30 text-[#581c87] group-hover:bg-white/25 group-hover:border-white/40 group-hover:text-white group-hover:shadow-[0_0_12px_rgba(255,255,255,0.4)] group-hover:translate-x-1'
+                        : 'bg-white/80 border border-[#c084fc]/30 text-[#581c87]'
                     }`}
                   >
-                    <ArrowRight className="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform" />
+                    <ArrowRight className={`w-4 h-4 transform transition-transform ${isCardActive ? 'translate-x-0.5' : ''}`} />
                   </span>
                 </div>
               </Link>
