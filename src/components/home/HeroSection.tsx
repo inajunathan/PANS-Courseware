@@ -116,7 +116,7 @@ export default function HeroSection() {
         <div className="absolute inset-0 bg-gradient-to-t from-[#03152D] via-[#03152D]/50 to-[#03152D]/70" />
       </div>
 
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
+      <div className="relative z-10 max-w-5xl mx-auto px-6 sm:px-8 lg:px-8 text-center flex flex-col items-center">
         {/* Main Display Headline with subtle bounce micro-interaction on hover */}
         <h1 className="font-['Montserrat',sans-serif] text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-tight max-w-4xl mx-auto mb-5">
           Your Pharmacy School Resources,{' '}

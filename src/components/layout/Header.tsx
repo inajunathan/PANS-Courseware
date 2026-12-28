@@ -28,15 +28,6 @@ export default function Header() {
     { name: 'Tutorials', href: '/tutorials' },
   ];
 
-  const classLevels = [
-    { label: '100L', href: '/courses?level=100' },
-    { label: '200L', href: '/courses?level=200' },
-    { label: '300L', href: '/courses?level=300' },
-    { label: '400L', href: '/courses?level=400' },
-    { label: '500L', href: '/courses?level=500' },
-    { label: '600L', href: '/courses?level=600' },
-  ];
-
   // Track window scroll for desktop & mobile interaction
   useEffect(() => {
     let rafId: number;
@@ -110,7 +101,7 @@ export default function Header() {
         />
 
         <div
-          className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4 transition-all duration-300 ${
+          className={`max-w-7xl mx-auto px-6 sm:px-8 lg:px-8 flex items-center justify-between gap-3 sm:gap-4 transition-all duration-300 ${
             isScrolled ? 'h-16' : 'h-16 md:h-20'
           }`}
         >
@@ -198,115 +189,97 @@ export default function Header() {
         </div>
       </header>
 
-      {/* Mobile Drawer Backdrop */}
+      {/* Mobile Full-Screen Frosted-Glass Overlay Menu */}
       <div
         onClick={() => setMobileMenuOpen(false)}
-        className={`fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 md:hidden transition-opacity duration-300 ${
-          mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        className={`fixed inset-0 z-50 md:hidden bg-[#03152D]/82 backdrop-blur-xl transition-all duration-300 ease-out flex flex-col px-6 pt-5 pb-10 ${
+          mobileMenuOpen
+            ? 'opacity-100 pointer-events-auto'
+            : 'opacity-0 pointer-events-none'
         }`}
-        aria-hidden="true"
-      />
-
-      {/* Mobile Animated Slide-in Drawer */}
-      <nav
-        className={`fixed top-0 left-0 bottom-0 w-[300px] max-w-[85vw] bg-white z-50 md:hidden shadow-2xl flex flex-col transition-transform duration-300 ease-out transform ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-        aria-label="Mobile Navigation Menu"
+        aria-hidden={!mobileMenuOpen}
       >
-        {/* Drawer Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#03152D] flex items-center justify-center text-white shadow-xs">
-              <GraduationCap className="w-4 h-4 text-[#C084FC]" />
-            </div>
-            <span className="font-['Montserrat',sans-serif] font-bold text-base text-[#0F172A]">
-              PANS <span className="text-[#7c3aed]">Courseware</span>
-            </span>
-          </div>
+        <nav
+          onClick={(e) => e.stopPropagation()}
+          className={`w-full max-w-md mx-auto flex flex-col transition-all duration-300 ease-out ${
+            mobileMenuOpen ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0'
+          }`}
+          aria-label="Mobile Navigation Menu"
+        >
+          {/* Top Floating Frosted Pill Bar */}
+          <div className="flex items-center justify-between rounded-full bg-white/10 border border-white/15 backdrop-blur-md px-5 py-2.5 shadow-lg shadow-black/20">
+            <Link
+              href="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2.5 select-none"
+            >
+              <GraduationCap className="w-5 h-5 text-[#C084FC] shrink-0" />
+              <span className="font-['Montserrat',sans-serif] font-bold text-sm tracking-wider uppercase text-white">
+                PANS Courseware
+              </span>
+            </Link>
 
-          <button
-            onClick={() => setMobileMenuOpen(false)}
-            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-            aria-label="Close navigation menu"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Drawer Nav Links */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {/* Quick Search in Drawer */}
-          <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setIsSearchModalOpen(true);
-            }}
-            className="w-full min-h-[44px] flex items-center gap-2.5 px-3.5 py-2.5 mb-2 rounded-xl bg-slate-50 hover:bg-[#FAF5FF] border border-slate-200 text-slate-500 text-xs text-left transition-colors"
-          >
-            <Search className="w-4 h-4 text-slate-400" />
-            <span className="truncate">Search course code, past questions...</span>
-          </button>
-
-          {navLinks.map((link) => {
-            const isActive = link.href === '/'
-              ? pathname === '/'
-              : pathname === link.href || pathname.startsWith(`${link.href}/`) || (link.href === '/courses' && pathname.startsWith('/viewer'));
-            return (
-              <Link
-                key={link.name}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`min-h-[44px] flex items-center px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                  isActive
-                    ? 'bg-[#F3E8FF] text-[#6B21A8] shadow-2xs font-bold'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-[#0b1c30]'
-                }`}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setIsSearchModalOpen(true);
+                }}
+                className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Search Courseware"
               >
-                <span>{link.name}</span>
-              </Link>
-            );
-          })}
-
-          {/* Quick Class Levels */}
-          <div className="pt-4 mt-3 border-t border-slate-100">
-            <p className="px-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-              Curriculum Levels
-            </p>
-            <div className="grid grid-cols-3 gap-2 px-1">
-              {classLevels.map((lvl) => (
-                <Link
-                  key={lvl.label}
-                  href={lvl.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="min-h-[44px] flex items-center justify-center rounded-xl bg-[#eff4ff] hover:bg-[#7C3AED] hover:text-white text-[#6B21A8] font-bold text-xs transition-colors shadow-2xs"
-                >
-                  {lvl.label}
-                </Link>
-              ))}
+                <Search className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-10 h-10 flex items-center justify-center rounded-full text-white/90 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Close navigation menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          {/* Primary CTA in Drawer */}
-          <div className="pt-4 mt-2">
+          {/* Centered Stacked Navigation Links with Subtle Dividers */}
+          <div className="mt-6 flex flex-col divide-y divide-white/15 px-2">
+            {navLinks.map((link) => {
+              const isActive =
+                link.href === '/'
+                  ? pathname === '/'
+                  : pathname === link.href ||
+                    pathname.startsWith(`${link.href}/`) ||
+                    (link.href === '/courses' && pathname.startsWith('/viewer'));
+              return (
+                <Link
+                  key={link.name}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`w-full py-5 text-center font-['Montserrat',sans-serif] text-lg transition-colors ${
+                    isActive
+                      ? 'text-[#C084FC] font-bold'
+                      : 'text-white/95 hover:text-[#C084FC] font-medium'
+                  }`}
+                >
+                  {link.name}
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Full-Width Rounded Pill Primary CTA */}
+          <div className="mt-7 px-2">
             <Link
               href="/courses"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#7c3aed] hover:bg-[#6B21A8] text-white text-sm font-bold py-3 px-4 rounded-xl shadow-sm transition-colors"
+              className="w-full min-h-[50px] flex items-center justify-center rounded-full bg-[#7C3AED] hover:bg-[#6B21A8] active:scale-[0.99] text-white font-['Montserrat',sans-serif] text-base font-bold py-3.5 px-6 shadow-lg shadow-purple-950/40 transition-all"
             >
-              <span>Explore All Courses</span>
-              <ArrowRight className="w-4 h-4" />
+              Explore Courseware
             </Link>
           </div>
-        </div>
-
-        {/* Drawer Footer */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 text-center">
-          <p className="text-[11px] text-slate-500 font-medium">
-            College of Pharmacy • PANS Courseware
-          </p>
-        </div>
-      </nav>
+        </nav>
+      </div>
 
       {/* Global Command Palette / Search Modal */}
       <SearchModal

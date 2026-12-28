@@ -37,7 +37,6 @@ function PastQuestionsContent() {
   const [academicYear, setAcademicYear] = useState<string>('all');
   const [department, setDepartment] = useState<string>('all');
   const [semester, setSemester] = useState<string>('all');
-  const [onlyVerified, setOnlyVerified] = useState<boolean>(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
 
   // Active filter count for mobile badge
@@ -46,9 +45,8 @@ function PastQuestionsContent() {
     if (academicYear !== 'all') count++;
     if (department !== 'all') count++;
     if (semester !== 'all') count++;
-    if (onlyVerified) count++;
     return count;
-  }, [academicYear, department, semester, onlyVerified]);
+  }, [academicYear, department, semester]);
 
   // Lock body scroll when mobile filter bottom sheet is open
   useEffect(() => {
@@ -71,7 +69,6 @@ function PastQuestionsContent() {
         academicYear: academicYear !== 'all' ? academicYear : undefined,
         department: department !== 'all' ? department : undefined,
         semester: semester !== 'all' ? semester : undefined,
-        onlyVerified: onlyVerified,
         searchQuery: search
       });
       setPastQuestions(res.data);
@@ -84,14 +81,13 @@ function PastQuestionsContent() {
     }, 60);
 
     return () => clearTimeout(timer);
-  }, [initialCourse, academicYear, department, semester, onlyVerified, search]);
+  }, [initialCourse, academicYear, department, semester, search]);
 
   const resetFilters = () => {
     setSearch('');
     setAcademicYear('all');
     setDepartment('all');
     setSemester('all');
-    setOnlyVerified(false);
   };
 
   const hasActiveFilters =
@@ -99,7 +95,6 @@ function PastQuestionsContent() {
     academicYear !== 'all' ||
     department !== 'all' ||
     semester !== 'all' ||
-    onlyVerified ||
     initialCourse !== 'all';
 
   return (
@@ -107,7 +102,7 @@ function PastQuestionsContent() {
       <Header />
 
       <main className="flex-1 pt-24 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
           {/* Header Banner */}
           <div className="pb-8 border-b border-slate-200 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -162,14 +157,6 @@ function PastQuestionsContent() {
                   <RotateCcw className="w-3 h-3" />
                   <span>Reset All</span>
                 </button>
-                {onlyVerified && (
-                  <span className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-medium border border-emerald-200 shrink-0">
-                    <span>With Solutions</span>
-                    <button onClick={() => setOnlyVerified(false)} className="p-1 hover:text-emerald-900">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                )}
                 {academicYear !== 'all' && (
                   <span className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#FAF5FF] text-[#6B21A8] font-medium border border-[#E9D5FF] shrink-0">
                     <span>{academicYear}</span>
@@ -203,18 +190,6 @@ function PastQuestionsContent() {
                   showDropdown={false}
                   showKbdHint={true}
                 />
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <label className="flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50 transition-colors select-none min-h-[44px]">
-                  <input
-                    type="checkbox"
-                    checked={onlyVerified}
-                    onChange={(e) => setOnlyVerified(e.target.checked)}
-                    className="rounded text-[#7C3AED] focus:ring-[#7C3AED] w-4 h-4 cursor-pointer"
-                  />
-                  <span>With Solutions</span>
-                </label>
               </div>
             </div>
 
@@ -331,15 +306,6 @@ function PastQuestionsContent() {
                   </span>
                 )}
 
-                {onlyVerified && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700">
-                    <span>With Solutions</span>
-                    <button onClick={() => setOnlyVerified(false)} className="hover:text-red-600">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                )}
-
                 <button
                   onClick={resetFilters}
                   className="text-xs text-[#7c3aed] hover:text-[#6B21A8] font-semibold underline underline-offset-2 ml-2 transition-colors min-h-[44px] flex items-center"
@@ -390,17 +356,6 @@ function PastQuestionsContent() {
 
             {/* Scrollable Filter Options in Sheet */}
             <div className="px-5 py-4 space-y-5 overflow-y-auto flex-1">
-              {/* With Solutions Toggle */}
-              <label className="min-h-[44px] flex items-center justify-between p-3.5 rounded-xl bg-[#FAF5FF] border border-[#E9D5FF] cursor-pointer">
-                <span className="text-sm font-semibold text-[#6B21A8]">Show Only Papers with Solutions</span>
-                <input
-                  type="checkbox"
-                  checked={onlyVerified}
-                  onChange={(e) => setOnlyVerified(e.target.checked)}
-                  className="rounded text-[#7C3AED] focus:ring-[#7C3AED] w-5 h-5 cursor-pointer"
-                />
-              </label>
-
               {/* Academic Year */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">

@@ -96,7 +96,7 @@ export default async function IndividualPastQuestionPage({ params }: PageProps) 
 
       <main className="flex-1 pt-20">
         {/* Breadcrumb Navigation */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3">
+        <div className="bg-white border-b border-slate-200 px-6 sm:px-8 lg:px-8 py-3">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <Link
               href="/past-questions"

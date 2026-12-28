@@ -124,7 +124,7 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
 
       <main className="flex-1 pt-20 pb-16">
         {/* Breadcrumb Navigation */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 mb-6">
+        <div className="bg-white border-b border-slate-200 px-6 sm:px-8 lg:px-8 py-3.5 mb-6">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <Link
               href="/tutorials"
@@ -147,7 +147,7 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Main Stage: Player or Guide Reader (2 Columns) */}
             <div className="lg:col-span-2 space-y-6">

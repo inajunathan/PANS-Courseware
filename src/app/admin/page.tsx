@@ -653,7 +653,7 @@ export default function AdminDashboardPage() {
       <Header />
 
       <main className="flex-1 pt-24 pb-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-6xl mx-auto px-6 sm:px-8 lg:px-8">
           {!session.checked ? (
             <div className="flex flex-col items-center justify-center py-28 text-slate-500">
               <Loader2 className="w-8 h-8 animate-spin text-[#7C3AED] mb-3" />

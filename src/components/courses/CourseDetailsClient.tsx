@@ -13,7 +13,6 @@ import {
   Download, 
   Eye, 
   GraduationCap, 
-  FileCheck,
   Bookmark,
   Calendar
 } from 'lucide-react';
@@ -121,7 +120,7 @@ export default function CourseDetailsClient({
 
   return (
     <main className="flex-1 pt-24 pb-20">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
         {/* Breadcrumb & Navigation */}
         <div className="mb-6">
           <Link
@@ -252,17 +251,6 @@ export default function CourseDetailsClient({
                           isActive ? 'text-purple-200' : 'text-slate-500'
                         }`}>
                           <span>{unit.fileSize || '8.0 MB'}</span>
-                          {unit.isVerified && (
-                            <>
-                              <span>•</span>
-                              <span className={`inline-flex items-center gap-1 font-semibold ${
-                                isActive ? 'text-emerald-300' : 'text-emerald-600'
-                              }`}>
-                                <FileCheck className="w-3.5 h-3.5" />
-                                <span>Verified PDF &amp; Slides</span>
-                              </span>
-                            </>
-                          )}
                         </div>
                       </div>
                     </div>
