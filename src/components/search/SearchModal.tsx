@@ -119,7 +119,7 @@ export default function SearchModal({
   if (!isOpen) return null;
 
   const hits = results?.hits || [];
-  const facets = results?.facets || { all: 0, courses: 0, pastQuestions: 0, tutorials: 0 };
+  const facets = results?.facets || { all: 0, courses: 0, pdfs: 0, pastQuestions: 0, tutorials: 0 };
 
   const quickSuggestions = [
     { label: 'PCH 401: SAR', query: 'PCH 401' },
@@ -135,6 +135,8 @@ export default function SearchModal({
     switch (type) {
       case 'course':
         return <BookOpen className="w-4 h-4 text-[#7C3AED]" />;
+      case 'pdf':
+        return <FileText className="w-4 h-4 text-emerald-600" />;
       case 'past_question':
         return <FileText className="w-4 h-4 text-[#126F9A]" />;
       case 'tutorial':
@@ -220,6 +222,16 @@ export default function SearchModal({
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Courses ({facets.courses})</span>
+            </button>
+            <button
+              onClick={() => setSelectedType('pdf')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedType === 'pdf'
+                ? 'bg-[#7C3AED] text-white shadow-xs'
+                : 'bg-white hover:bg-purple-50 text-slate-600 hover:text-[#6B21A8] border border-slate-200'
+                }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>PDFs &amp; Slides ({facets.pdfs})</span>
             </button>
             <button
               onClick={() => setSelectedType('past_question')}

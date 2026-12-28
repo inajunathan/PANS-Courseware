@@ -1,18 +1,22 @@
+import https from "https";
+import dns from "dns";
+
 /**
- * GitHub Releases PDF Storage Utility (Server-Only)
+ * GitHub Releases File Storage Utility (Server-Only)
  *
- * Uses a public GitHub repository + Release tag as free, unlimited-bandwidth storage
- * for course PDFs, lecture slides, and past question papers.
+ * Uses Node's native `https.request` with IPv4 (`family: 4`), resilient DNS fallback
+ * (OS DNS -> Cloudflare 1.1.1.1 / Google 8.8.8.8 + 5-min IP cache), generous timeouts,
+ * and automatic retries so uploads survive flaky ISP DNS (`EAI_AGAIN`) and timeouts.
  *
  * Required Environment Variables:
  *   GITHUB_TOKEN        - Scoped Personal Access Token (public_repo or Contents: Read & Write)
  *   GITHUB_REPO_OWNER   - GitHub username or organization name
- *   GITHUB_REPO_NAME    - Public repository name (e.g. pans-courseware-files)
- *   GITHUB_RELEASE_TAG  - Release tag name (e.g. courseware-files-v1)
+ *   GITHUB_REPO_NAME    - Public repository name (e.g. Pans-Courseware-Files)
+ *   GITHUB_RELEASE_TAG  - Release tag name (e.g. PANS-Courseware-Files-v1)
  */
 
-const GITHUB_API_BASE = "https://api.github.com";
-const GITHUB_UPLOADS_BASE = "https://uploads.github.com";
+const GITHUB_API_HOST = "api.github.com";
+const GITHUB_UPLOADS_HOST = "uploads.github.com";
 
 export interface GitHubReleaseConfig {
   token: string;
@@ -20,6 +24,17 @@ export interface GitHubReleaseConfig {
   repo: string;
   tag: string;
 }
+
+interface HttpResponse {
+  status: number;
+  body: string;
+}
+
+// In-memory cache of resolved release metadata so repeated uploads skip extra GET roundtrips
+const releaseCache = new Map<
+  string,
+  { id: number; tag_name: string; html_url: string; expiresAt: number }
+>();
 
 export function getGitHubReleaseEnv(): GitHubReleaseConfig {
   return {
@@ -62,6 +77,145 @@ function githubHeaders(token: string, extra: Record<string, string> = {}) {
     "User-Agent": "PANS-Courseware-Hub/2.0",
     ...extra,
   };
+}
+
+// In-memory DNS cache (5 min) + fallback resolver using Cloudflare & Google DNS
+// Prevents transient ISP DNS lookup failures (`EAI_AGAIN`) on Windows hotspots
+const dnsCache = new Map<string, { address: string; expiresAt: number }>();
+const fallbackResolver = new dns.Resolver();
+try {
+  fallbackResolver.setServers(["1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4"]);
+} catch {
+  // Ignore if custom DNS servers cannot be configured in restricted environments
+}
+
+function resilientIpv4Lookup(
+  hostname: string,
+  options: dns.LookupOptions,
+  callback: (
+    err: NodeJS.ErrnoException | null,
+    address: string | dns.LookupAddress[],
+    family?: number
+  ) => void
+) {
+  const reply = (ip: string) => {
+    if (options?.all) {
+      callback(null, [{ address: ip, family: 4 }]);
+    } else {
+      callback(null, ip, 4);
+    }
+  };
+
+  const cached = dnsCache.get(hostname);
+  if (cached && cached.expiresAt > Date.now()) {
+    reply(cached.address);
+    return;
+  }
+
+  dns.lookup(hostname, { family: 4 }, (osErr, osAddr) => {
+    if (!osErr && osAddr) {
+      dnsCache.set(hostname, { address: osAddr, expiresAt: Date.now() + 5 * 60 * 1000 });
+      reply(osAddr);
+      return;
+    }
+
+    // Fallback to public DNS (1.1.1.1 / 8.8.8.8) if OS/ISP DNS fails with EAI_AGAIN
+    fallbackResolver.resolve4(hostname, (fbErr, addresses) => {
+      if (!fbErr && addresses && addresses.length > 0) {
+        const ip = addresses[0];
+        dnsCache.set(hostname, { address: ip, expiresAt: Date.now() + 5 * 60 * 1000 });
+        reply(ip);
+        return;
+      }
+      callback(osErr || fbErr, "");
+    });
+  });
+}
+
+/**
+ * Reliable IPv4 HTTPS request helper with resilient DNS, generous timeout + automatic retries
+ */
+function httpsRequestOnce(options: {
+  hostname: string;
+  path: string;
+  method: "GET" | "POST" | "DELETE";
+  headers: Record<string, string>;
+  body?: Buffer | string;
+  timeoutMs?: number;
+}): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: options.hostname,
+        port: 443,
+        path: options.path,
+        method: options.method,
+        headers: options.headers,
+        family: 4, // Avoid Windows IPv6 Happy Eyeballs stalls
+        lookup: resilientIpv4Lookup as any,
+        timeout: options.timeoutMs ?? 60000,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Request to ${options.hostname} timed out`));
+    });
+
+    req.on("error", (err) => {
+      reject(err);
+    });
+
+    if (options.body) {
+      req.write(options.body);
+    }
+    req.end();
+  });
+}
+
+async function httpsRequestWithRetry(
+  options: {
+    hostname: string;
+    path: string;
+    method: "GET" | "POST" | "DELETE";
+    headers: Record<string, string>;
+    body?: Buffer | string;
+    timeoutMs?: number;
+  },
+  maxAttempts = 3
+): Promise<HttpResponse> {
+  let lastError: any;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await httpsRequestOnce(options);
+      // Retry on transient GitHub 502/503/504 gateway blips
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 800 * attempt));
+        continue;
+      }
+      return res;
+    } catch (err: any) {
+      lastError = err;
+      // Invalidate cached DNS IP on connection failure before retrying
+      dnsCache.delete(options.hostname);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1200 * attempt));
+      }
+    }
+  }
+  const code = lastError?.code ? ` (${lastError.code})` : "";
+  throw new Error(
+    `Network error reaching ${options.hostname}${code}: ${lastError?.message || "Connection failed"}`
+  );
 }
 
 /**
@@ -108,7 +262,7 @@ export function sanitizeGitHubAssetFilename(params: {
 }
 
 /**
- * Resolves the GitHub Release ID for GITHUB_RELEASE_TAG.
+ * Resolves the GitHub Release ID for GITHUB_RELEASE_TAG (cached for 10 minutes).
  * Automatically creates the release if the tag does not exist yet.
  */
 export async function getOrCreateGitHubRelease(): Promise<{
@@ -123,56 +277,72 @@ export async function getOrCreateGitHubRelease(): Promise<{
     );
   }
 
-  const tagUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/tags/${encodeURIComponent(env.tag)}`;
+  const cacheKey = `${env.owner}/${env.repo}@${env.tag}`;
+  const cached = releaseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { id: cached.id, tag_name: cached.tag_name, html_url: cached.html_url };
+  }
 
-  const getRes = await fetch(tagUrl, {
+  const tagPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/tags/${encodeURIComponent(env.tag)}`;
+  const getRes = await httpsRequestWithRetry({
+    hostname: GITHUB_API_HOST,
+    path: tagPath,
     method: "GET",
     headers: githubHeaders(env.token),
-    cache: "no-store",
+    timeoutMs: 30000,
   });
 
-  if (getRes.ok) {
-    const release = await getRes.json();
-    return {
+  if (getRes.status >= 200 && getRes.status < 300) {
+    const release = JSON.parse(getRes.body);
+    const info = {
       id: release.id,
       tag_name: release.tag_name,
       html_url: release.html_url,
     };
+    releaseCache.set(cacheKey, { ...info, expiresAt: Date.now() + 10 * 60 * 1000 });
+    return info;
   }
 
   if (getRes.status === 404) {
-    // Auto-create the release for the designated tag
-    const createUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases`;
-    const createRes = await fetch(createUrl, {
-      method: "POST",
-      headers: githubHeaders(env.token, { "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        tag_name: env.tag,
-        name: `PANS Courseware Files (${env.tag})`,
-        body: "Automated storage release for PANS Courseware PDFs, lecture slides, and past examination questions.",
-        draft: false,
-        prerelease: false,
-      }),
+    const createPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases`;
+    const bodyStr = JSON.stringify({
+      tag_name: env.tag,
+      name: `PANS Courseware Files (${env.tag})`,
+      body: "Automated storage release for PANS Courseware PDFs, slides, images, and past examination questions.",
+      draft: false,
+      prerelease: false,
     });
 
-    if (!createRes.ok) {
-      const errText = await createRes.text();
+    const createRes = await httpsRequestWithRetry({
+      hostname: GITHUB_API_HOST,
+      path: createPath,
+      method: "POST",
+      headers: githubHeaders(env.token, {
+        "Content-Type": "application/json",
+        "Content-Length": String(Buffer.byteLength(bodyStr)),
+      }),
+      body: bodyStr,
+      timeoutMs: 30000,
+    });
+
+    if (createRes.status < 200 || createRes.status >= 300) {
       throw new Error(
-        `GitHub Release "${env.tag}" not found and could not be auto-created (HTTP ${createRes.status}): ${errText}`
+        `GitHub Release "${env.tag}" not found and could not be auto-created (HTTP ${createRes.status}): ${createRes.body}`
       );
     }
 
-    const created = await createRes.json();
-    return {
+    const created = JSON.parse(createRes.body);
+    const info = {
       id: created.id,
       tag_name: created.tag_name,
       html_url: created.html_url,
     };
+    releaseCache.set(cacheKey, { ...info, expiresAt: Date.now() + 10 * 60 * 1000 });
+    return info;
   }
 
-  const errBody = await getRes.text();
   throw new Error(
-    `Failed to look up GitHub Release "${env.tag}" (HTTP ${getRes.status}): ${errBody}`
+    `Failed to look up GitHub Release "${env.tag}" (HTTP ${getRes.status}): ${getRes.body}`
   );
 }
 
@@ -186,7 +356,7 @@ export interface GitHubUploadResult {
 }
 
 /**
- * Uploads a PDF (or slide/document) directly to the configured GitHub Release via:
+ * Uploads any supported file (PDF, PPTX, DOCX, JPEG, PNG, WEBP) directly to the designated GitHub Release via:
  * https://uploads.github.com/repos/{owner}/{repo}/releases/{release_id}/assets?name={filename}
  */
 export async function uploadPdfToGitHubRelease(params: {
@@ -207,41 +377,47 @@ export async function uploadPdfToGitHubRelease(params: {
     category: params.category,
   });
 
-  const uploadUrl = `${GITHUB_UPLOADS_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/${release.id}/assets?name=${encodeURIComponent(assetName)}`;
+  const buffer = Buffer.isBuffer(params.fileBuffer)
+    ? params.fileBuffer
+    : Buffer.from(params.fileBuffer);
+  const contentType = params.contentType || "application/octet-stream";
 
-  const bodyBytes = Uint8Array.from(params.fileBuffer);
-  const contentType = params.contentType || "application/pdf";
-  const bodyBlob = new Blob([bodyBytes], { type: contentType });
+  const uploadPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/${release.id}/assets?name=${encodeURIComponent(assetName)}`;
 
-  const uploadRes = await fetch(uploadUrl, {
-    method: "POST",
-    headers: githubHeaders(env.token, {
-      "Content-Type": contentType,
-      "Content-Length": String(bodyBytes.byteLength),
-    }),
-    body: bodyBlob,
-  });
+  const uploadRes = await httpsRequestWithRetry(
+    {
+      hostname: GITHUB_UPLOADS_HOST,
+      path: uploadPath,
+      method: "POST",
+      headers: githubHeaders(env.token, {
+        "Content-Type": contentType,
+        "Content-Length": String(buffer.length),
+      }),
+      body: buffer,
+      timeoutMs: 120000, // 2 minutes for larger slide decks / PDFs
+    },
+    4
+  );
 
-  if (!uploadRes.ok) {
-    const errText = await uploadRes.text();
+  if (uploadRes.status < 200 || uploadRes.status >= 300) {
     throw new Error(
-      `GitHub Release asset upload failed (HTTP ${uploadRes.status}): ${errText}`
+      `GitHub Release asset upload failed (HTTP ${uploadRes.status}): ${uploadRes.body}`
     );
   }
 
-  const asset = await uploadRes.json();
+  const asset = JSON.parse(uploadRes.body);
   return {
     assetId: asset.id,
     assetName: asset.name,
     browserDownloadUrl: asset.browser_download_url,
-    sizeBytes: asset.size ?? bodyBytes.byteLength,
+    sizeBytes: asset.size ?? buffer.length,
     releaseId: release.id,
     releaseTag: release.tag_name,
   };
 }
 
 /**
- * Attempts to delete a GitHub Release asset matching a given browser_download_url
+ * Deletes a GitHub Release asset matching a given browser_download_url
  */
 export async function deleteGitHubReleaseAssetByUrl(
   fileUrl?: string | null
@@ -249,7 +425,6 @@ export async function deleteGitHubReleaseAssetByUrl(
   if (!fileUrl || !isGitHubReleasesConfigured()) return false;
   const env = getGitHubReleaseEnv();
 
-  // Only delete assets belonging to our configured GitHub repo
   const expectedPrefix = `https://github.com/${env.owner}/${env.repo}/releases/download/`;
   if (!fileUrl.toLowerCase().startsWith(expectedPrefix.toLowerCase())) {
     return false;
@@ -260,23 +435,29 @@ export async function deleteGitHubReleaseAssetByUrl(
     if (!assetName) return false;
 
     const release = await getOrCreateGitHubRelease();
-    const listUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/${release.id}/assets?per_page=100`;
-    const listRes = await fetch(listUrl, {
+    const listPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/${release.id}/assets?per_page=100`;
+    const listRes = await httpsRequestWithRetry({
+      hostname: GITHUB_API_HOST,
+      path: listPath,
+      method: "GET",
       headers: githubHeaders(env.token),
-      cache: "no-store",
+      timeoutMs: 30000,
     });
 
-    if (!listRes.ok) return false;
-    const assets: Array<{ id: number; name: string }> = await listRes.json();
+    if (listRes.status < 200 || listRes.status >= 300) return false;
+    const assets: Array<{ id: number; name: string }> = JSON.parse(listRes.body);
     const match = assets.find((a) => a.name === assetName);
     if (!match) return false;
 
-    const delUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/assets/${match.id}`;
-    const delRes = await fetch(delUrl, {
+    const delPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/assets/${match.id}`;
+    const delRes = await httpsRequestWithRetry({
+      hostname: GITHUB_API_HOST,
+      path: delPath,
       method: "DELETE",
       headers: githubHeaders(env.token),
+      timeoutMs: 30000,
     });
-    return delRes.ok;
+    return delRes.status >= 200 && delRes.status < 300;
   } catch {
     return false;
   }
@@ -301,13 +482,19 @@ export async function testGitHubReleaseConnection(): Promise<{
 
   const env = getGitHubReleaseEnv();
   try {
-    const tagUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/tags/${encodeURIComponent(env.tag)}`;
-    const res = await fetch(tagUrl, {
-      headers: githubHeaders(env.token),
-      cache: "no-store",
-    });
+    const tagPath = `/repos/${encodeURIComponent(env.owner)}/${encodeURIComponent(env.repo)}/releases/tags/${encodeURIComponent(env.tag)}`;
+    const res = await httpsRequestWithRetry(
+      {
+        hostname: GITHUB_API_HOST,
+        path: tagPath,
+        method: "GET",
+        headers: githubHeaders(env.token),
+        timeoutMs: 25000,
+      },
+      2
+    );
 
-    if (!res.ok) {
+    if (res.status < 200 || res.status >= 300) {
       return {
         ok: false,
         repo: `${env.owner}/${env.repo}`,
@@ -319,7 +506,7 @@ export async function testGitHubReleaseConnection(): Promise<{
       };
     }
 
-    const release = await res.json();
+    const release = JSON.parse(res.body);
     return {
       ok: true,
       repo: `${env.owner}/${env.repo}`,

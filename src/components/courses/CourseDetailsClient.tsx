@@ -14,7 +14,8 @@ import {
   Eye, 
   GraduationCap, 
   FileCheck,
-  Bookmark
+  Bookmark,
+  Calendar
 } from 'lucide-react';
 
 interface CourseDetailsClientProps {
@@ -168,17 +169,6 @@ export default function CourseDetailsClient({
                 </div>
               </div>
             </div>
-
-            {/* Action Widget */}
-            <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 w-full sm:w-auto lg:w-64">
-              <Link
-                href={currentCourse.lectureUnits.length > 0 ? `/viewer/${currentCourse.lectureUnits[0].id}` : '/viewer'}
-                className="w-full inline-flex items-center justify-center gap-2 bg-[#7c3aed] hover:bg-[#6B21A8] text-white text-sm font-semibold px-5 py-3.5 rounded-xl shadow-xs hover:shadow-md transition-all"
-              >
-                <Eye className="w-4 h-4" />
-                <span>Launch PDF Viewer</span>
-              </Link>
-            </div>
           </div>
         </div>
 
@@ -261,8 +251,6 @@ export default function CourseDetailsClient({
                         <div className={`flex flex-wrap items-center gap-3 text-xs transition-colors ${
                           isActive ? 'text-purple-200' : 'text-slate-500'
                         }`}>
-                          <span>{unit.totalPages || 20} Pages</span>
-                          <span>•</span>
                           <span>{unit.fileSize || '8.0 MB'}</span>
                           {unit.isVerified && (
                             <>
@@ -279,7 +267,22 @@ export default function CourseDetailsClient({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-center">
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        tabIndex={-1}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold font-['Montserrat',sans-serif] border pointer-events-none select-none cursor-default transition-colors ${
+                          isActive
+                            ? 'bg-white/15 text-purple-100 border-white/25'
+                            : 'bg-[#FAF5FF] text-[#6B21A8] border-[#E9D5FF]'
+                        }`}
+                        title="Academic Session"
+                      >
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>{unit.session || '2025/2026'}</span>
+                      </button>
                       <Link
                         href={`/viewer/${unit.id}`}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors shadow-xs ${
@@ -326,7 +329,6 @@ export default function CourseDetailsClient({
                 const examTypeStr = pq.examType || pq.exam_type || 'Examination Paper';
                 const titleStr = pq.courseTitle || pq.course_title || currentCourse.title;
                 const examinersStr = pq.examiners || 'Departmental Examination Board';
-                const pagesStr = pq.totalPages || pq.total_pages || 8;
                 const sizeStr = pq.fileSize || pq.file_size || '2.4 MB';
                 const pdfStorageUrl = pq.pdf_storage_url || '/sample-past-question.pdf';
 
@@ -347,11 +349,22 @@ export default function CourseDetailsClient({
                         {titleStr}
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Examiners: {examinersStr} • {pagesStr} Pages • {sizeStr}
+                        Examiners: {examinersStr} • {sizeStr}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-2 self-end sm:self-center">
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        tabIndex={-1}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold font-['Montserrat',sans-serif] bg-[#FAF5FF] text-[#6B21A8] border border-[#E9D5FF] pointer-events-none select-none cursor-default"
+                        title="Academic Session"
+                      >
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>{sessionStr.replace(/\s*Session$/i, '')}</span>
+                      </button>
                       <Link
                         href={`/past-questions/${pq.id}`}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#7c3aed] text-white text-xs font-semibold hover:bg-[#6B21A8] transition-colors"

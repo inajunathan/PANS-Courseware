@@ -102,7 +102,7 @@ export default async function IndividualPdfViewerPage({ params }: PageProps) {
     title: cleanTitle,
     courseCode: course.code,
     courseTitle: course.title,
-    academicYear: '2025/2026',
+    academicYear: unit.session || '2025/2026',
     department: course.department,
     lecturer: '',
     module: `${course.code} Lecture Material`,

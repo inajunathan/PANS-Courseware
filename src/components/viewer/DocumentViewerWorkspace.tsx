@@ -18,7 +18,8 @@ import {
   BookOpen,
   Presentation,
   Image as ImageIcon,
-  ExternalLink
+  ExternalLink,
+  Calendar
 } from 'lucide-react';
 import PdfCanvasViewer, { detectFileType, getViewerPdfUrl } from '@/components/viewer/PdfCanvasViewer';
 
@@ -95,6 +96,17 @@ export default function DocumentViewerWorkspace({ document }: DocumentViewerWork
               <span className="px-2.5 py-1 rounded-lg bg-[#7C3AED] text-white text-xs font-bold font-['Montserrat',sans-serif] shrink-0">
                 {document.courseCode}
               </span>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                tabIndex={-1}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF5FF] text-[#6B21A8] border border-[#E9D5FF] text-xs font-bold font-['Montserrat',sans-serif] shrink-0 pointer-events-none select-none cursor-default"
+                title="Academic Session"
+              >
+                <Calendar className="w-3 h-3 shrink-0" />
+                <span>{(document.academicYear || '2025/2026').replace(/\s*Session$/i, '')}</span>
+              </button>
               <h1 className="font-['Montserrat',sans-serif] text-sm sm:text-base font-bold text-[#0F172A] truncate">
                 {document.title}
               </h1>
@@ -336,7 +348,7 @@ export default function DocumentViewerWorkspace({ document }: DocumentViewerWork
 
               {/* Document Footer */}
               <footer className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
-                <span>PANS Courseware Hub • Official Study Archive</span>
+                <span>PANS Courseware • Official Study Archive</span>
                 <span className="font-semibold text-slate-700">Page {currentPage} of {totalPages}</span>
                 <span>© {new Date().getFullYear()} College of Pharmacy</span>
               </footer>

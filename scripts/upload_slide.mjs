@@ -85,7 +85,6 @@ Usage:
       pdf_url: uploaded.browserDownloadUrl,
       total_pages: totalPages,
       file_size: fileSizeStr,
-      is_verified: true,
     })
     .select("id")
     .single();
@@ -99,7 +98,6 @@ Usage:
         pdf_url: uploaded.browserDownloadUrl,
         total_pages: totalPages,
         file_size: fileSizeStr,
-        is_verified: true,
       })
       .select("id")
       .single();

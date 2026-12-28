@@ -26,12 +26,12 @@ function normalizeCodeKey(code: string): string {
   return (code || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function extractLevelFromCode(code: string): AcademicLevel {
+function extractLevelFromCode(code: string): AcademicLevel | null {
   const match = (code || "").match(/([1-6])\d{2}/);
   if (match) {
     return `${match[1]}00` as AcademicLevel;
   }
-  return "400";
+  return null;
 }
 
 function formatDate(val?: string | number): string {
@@ -73,9 +73,14 @@ export function normalizeDbCourse(
     localFallback?.department ||
     "Faculty of Pharmacy"
   ).trim();
-  const level: AcademicLevel = row.level
+  const codeDerivedLevel = extractLevelFromCode(code);
+  const rawDbLevel = row.level
     ? (String(row.level).replace(/L$/i, "") as AcademicLevel)
-    : localFallback?.level ?? extractLevelFromCode(code);
+    : null;
+  // Prefer the level embedded in the course code (e.g. PCG 501 -> 500, CHM 101 -> 100)
+  // over a stale default '400' column value
+  const level: AcademicLevel =
+    codeDerivedLevel || rawDbLevel || localFallback?.level || "400";
   const semester: Semester = (row.semester ||
     localFallback?.semester ||
     "First") as Semester;
@@ -115,6 +120,7 @@ export function normalizeDbCourse(
       totalPages: 24,
       fileSize: "9.5 MB",
       pdfUrl: fileUrl,
+      session: row.academic_session || row.academic_year || row.session || "2025/2026",
       dateUploaded: formatDate(row.created_at),
       isVerified: true,
     });
@@ -143,6 +149,13 @@ export function normalizeDbCourse(
     tutorialCount: localFallback?.tutorialCount ?? 0,
     pdfUrl: fileUrl,
     pdf_storage_url: fileUrl,
+    academicYear:
+      row.academic_session ||
+      row.academic_year ||
+      row.session ||
+      combinedUnits[0]?.session ||
+      localFallback?.academicYear ||
+      "2025/2026",
     lectureUnits: combinedUnits,
   };
 }
@@ -164,6 +177,7 @@ function mapSlideRow(s: any, fallbackUrl?: string): LectureUnit {
     totalPages: s.total_pages || s.totalPages || 20,
     fileSize: s.file_size || s.fileSize || "2.0 MB",
     pdfUrl: s.file_url || s.pdf_url || s.pdfUrl || fallbackUrl,
+    session: s.academic_session || s.academic_year || s.session || "2025/2026",
     dateUploaded: formatDate(s.created_at),
     isVerified: s.is_verified ?? true,
   };
@@ -372,7 +386,7 @@ export async function fetchLectureUnitById(
           id: courseCode.toLowerCase().replace(/\s+/g, "-"),
           code: courseCode,
           title: courseCode,
-          level: extractLevelFromCode(courseCode),
+          level: extractLevelFromCode(courseCode) || "400",
           semester: "First",
           units: 3,
           specialization: "Core Professional",
@@ -407,6 +421,7 @@ export async function fetchLectureUnitById(
           totalPages: 24,
           fileSize: "9.5 MB",
           pdfUrl: courseByIdUrl,
+          session: courseById.academic_session || "2025/2026",
           dateUploaded: formatDate(courseById.created_at),
           isVerified: true,
         };
@@ -436,6 +451,7 @@ export async function fetchLectureUnitById(
           totalPages: 24,
           fileSize: "9.5 MB",
           pdfUrl: courseRowUrl,
+          session: courseRow.academic_session || "2025/2026",
           dateUploaded: formatDate(courseRow.created_at),
           isVerified: true,
         };

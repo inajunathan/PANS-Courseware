@@ -32,9 +32,11 @@ function CoursesContent() {
   const searchParams = useSearchParams();
   const initialLevel = searchParams.get('level') || 'all';
   const initialSearch = searchParams.get('search') || '';
+  const initialAcademicYear = searchParams.get('year') || searchParams.get('session') || 'all';
 
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [selectedLevel, setSelectedLevel] = useState<string>(initialLevel);
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(initialAcademicYear);
   const [selectedSemester, setSelectedSemester] = useState<string>('all');
   const [selectedSpec, setSelectedSpec] = useState<string>('all');
   const [searchExecutionTime, setSearchExecutionTime] = useState<number>(0);
@@ -49,6 +51,10 @@ function CoursesContent() {
     const urlLevel = searchParams.get('level');
     if (urlLevel !== null && urlLevel !== selectedLevel) {
       setSelectedLevel(urlLevel);
+    }
+    const urlYear = searchParams.get('year') || searchParams.get('session');
+    if (urlYear !== null && urlYear !== selectedAcademicYear) {
+      setSelectedAcademicYear(urlYear);
     }
   }, [searchParams]);
 
@@ -66,11 +72,9 @@ function CoursesContent() {
     setIsSearching(true);
     const timer = setTimeout(async () => {
       try {
+        // Search across all courses directly without restricting by dropdown filters
         const res = await searchCourseware(searchQuery, {
           type: 'course',
-          level: selectedLevel !== 'all' ? selectedLevel : undefined,
-          semester: selectedSemester !== 'all' ? selectedSemester : undefined,
-          department: selectedSpec !== 'all' ? selectedSpec : undefined,
         });
 
         if (isCurrent) {
@@ -92,7 +96,7 @@ function CoursesContent() {
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [searchQuery, selectedLevel, selectedSemester, selectedSpec]);
+  }, [searchQuery]);
 
   const [courses, setCourses] = useState<Course[]>(coursesData);
   const [loadingCourses, setLoadingCourses] = useState<boolean>(true);
@@ -123,12 +127,105 @@ function CoursesContent() {
     };
   }, []);
 
+  // Build available academic year options dynamically from loaded courses + standard sessions
+  const academicYearOptions = useMemo(() => {
+    const years = new Set<string>(['2025/2026', '2024/2025', '2023/2024', '2022/2023']);
+    for (const c of courses) {
+      if (c.academicYear) {
+        years.add(c.academicYear.replace(/\s*Session$/i, '').trim());
+      }
+      for (const u of c.lectureUnits || []) {
+        if (u.session) {
+          years.add(u.session.replace(/\s*Session$/i, '').trim());
+        }
+      }
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [courses]);
+
   // Filtered courses
   const filteredCourses = useMemo(() => {
+    const cleanQuery = searchQuery.trim().toLowerCase();
+
+    // When searching, search across the entire course catalog immediately without requiring any filters
+    if (cleanQuery.length > 0) {
+      const queryKey = cleanQuery.replace(/[^a-z0-9]/g, '');
+
+      // 1. Exact course code match (e.g. "PCG 501" or "pcg501") -> return ONLY that course
+      const exactCodeMatches = courses.filter(
+        (c) => c.code.toLowerCase().replace(/[^a-z0-9]/g, '') === queryKey
+      );
+      if (exactCodeMatches.length > 0) {
+        return exactCodeMatches;
+      }
+
+      // 2. Direct substring match on code, title, department, specialization, description, or slide titles
+      const directMatches = courses.filter((c) => {
+        const codeKey = c.code.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const codeLower = c.code.toLowerCase();
+        const titleLower = c.title.toLowerCase();
+        const deptLower = c.department.toLowerCase();
+        const specLower = (c.specialization || '').toLowerCase();
+        const descLower = (c.description || '').toLowerCase();
+        const slideMatch = (c.lectureUnits || []).some((u) =>
+          u.title.toLowerCase().includes(cleanQuery)
+        );
+
+        return (
+          (queryKey.length >= 2 && codeKey.includes(queryKey)) ||
+          codeLower.includes(cleanQuery) ||
+          titleLower.includes(cleanQuery) ||
+          deptLower.includes(cleanQuery) ||
+          specLower.includes(cleanQuery) ||
+          descLower.includes(cleanQuery) ||
+          slideMatch
+        );
+      });
+
+      if (directMatches.length > 0) {
+        return directMatches.sort((a, b) => {
+          const aCode = a.code.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(queryKey) ? 1 : 0;
+          const bCode = b.code.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(queryKey) ? 1 : 0;
+          if (aCode !== bCode) return bCode - aCode;
+          const aTitle = a.title.toLowerCase().includes(cleanQuery) ? 1 : 0;
+          const bTitle = b.title.toLowerCase().includes(cleanQuery) ? 1 : 0;
+          return bTitle - aTitle;
+        });
+      }
+
+      // 3. Fuzzy fallback (e.g. minor typos) using Fuse.js search index
+      if (matchedCourseIds !== null) {
+        return courses.filter(
+          (course) =>
+            matchedCourseIds.has(course.id) ||
+            matchedCourseIds.has(course.code.toLowerCase().replace(/\s+/g, '-'))
+        );
+      }
+
+      return [];
+    }
+
     return courses.filter((course) => {
       // Level filter
       if (selectedLevel !== 'all' && course.level !== selectedLevel) {
         return false;
+      }
+      // Academic Year / Session filter
+      if (selectedAcademicYear !== 'all') {
+        const targetYear = selectedAcademicYear.replace(/\s*Session$/i, '').trim();
+        const courseSessions = new Set<string>();
+        if (course.academicYear) {
+          courseSessions.add(course.academicYear.replace(/\s*Session$/i, '').trim());
+        }
+        for (const u of course.lectureUnits || []) {
+          courseSessions.add((u.session || '2025/2026').replace(/\s*Session$/i, '').trim());
+        }
+        if (courseSessions.size === 0) {
+          courseSessions.add('2025/2026');
+        }
+        if (!courseSessions.has(targetYear)) {
+          return false;
+        }
       }
       // Semester filter
       if (selectedSemester !== 'all' && course.semester !== selectedSemester) {
@@ -147,13 +244,9 @@ function CoursesContent() {
           return false;
         }
       }
-      // Search index match
-      if (matchedCourseIds !== null) {
-        return matchedCourseIds.has(course.id) || matchedCourseIds.has(course.code.toLowerCase().replace(/\s+/g, '-'));
-      }
       return true;
     });
-  }, [courses, selectedLevel, selectedSemester, selectedSpec, matchedCourseIds]);
+  }, [courses, searchQuery, selectedLevel, selectedAcademicYear, selectedSemester, selectedSpec, matchedCourseIds]);
 
   const levelTabs = ['all', '100', '200', '300', '400', '500', '600'];
 
@@ -162,10 +255,11 @@ function CoursesContent() {
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (selectedLevel !== 'all') count++;
+    if (selectedAcademicYear !== 'all') count++;
     if (selectedSemester !== 'all') count++;
     if (selectedSpec !== 'all') count++;
     return count;
-  }, [selectedLevel, selectedSemester, selectedSpec]);
+  }, [selectedLevel, selectedAcademicYear, selectedSemester, selectedSpec]);
 
   // Lock body scroll when mobile filter sheet is open
   useEffect(() => {
@@ -182,12 +276,14 @@ function CoursesContent() {
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedLevel('all');
+    setSelectedAcademicYear('all');
     setSelectedSemester('all');
     setSelectedSpec('all');
   };
 
   const hasActiveFilters =
     selectedLevel !== 'all' ||
+    selectedAcademicYear !== 'all' ||
     selectedSemester !== 'all' ||
     selectedSpec !== 'all' ||
     searchQuery.trim().length > 0;
@@ -320,6 +416,14 @@ function CoursesContent() {
                     </button>
                   </span>
                 )}
+                {selectedAcademicYear !== 'all' && (
+                  <span className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#FAF5FF] text-[#6B21A8] font-medium border border-[#E9D5FF] shrink-0">
+                    <span>{selectedAcademicYear}</span>
+                    <button onClick={() => setSelectedAcademicYear('all')} className="p-1 hover:text-red-600">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
                 {selectedSemester !== 'all' && (
                   <span className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#eff4ff] text-slate-700 font-medium border border-slate-200 shrink-0">
                     <span>{selectedSemester} Sem</span>
@@ -385,7 +489,7 @@ function CoursesContent() {
             </div>
 
             {/* Dropdown Filters Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
               {/* Filter 1: Academic Level */}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
@@ -406,7 +510,26 @@ function CoursesContent() {
                 </select>
               </div>
 
-              {/* Filter 2: Semester */}
+              {/* Filter 2: Academic Year */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Academic Year
+                </label>
+                <select
+                  value={selectedAcademicYear}
+                  onChange={(e) => setSelectedAcademicYear(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs sm:text-sm text-[#0b1c30] focus:outline-none focus:border-[#7c3aed] transition-colors min-h-[44px]"
+                >
+                  <option value="all">All Academic Years</option>
+                  {academicYearOptions.map((year) => (
+                    <option key={year} value={year}>
+                      {year} Session
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter 3: Semester */}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                   Semester
@@ -465,6 +588,15 @@ function CoursesContent() {
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#eff4ff] border border-slate-200 text-xs font-medium text-slate-700">
                     <span>Level: {selectedLevel}L</span>
                     <button onClick={() => setSelectedLevel('all')} className="hover:text-red-600">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+
+                {selectedAcademicYear !== 'all' && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF5FF] border border-[#E9D5FF] text-xs font-medium text-[#6B21A8]">
+                    <span>Academic Year: {selectedAcademicYear}</span>
+                    <button onClick={() => setSelectedAcademicYear('all')} className="hover:text-red-600">
                       <X className="w-3 h-3" />
                     </button>
                   </span>
@@ -555,6 +687,25 @@ function CoursesContent() {
                   <option value="400">400 Level</option>
                   <option value="500">500 Level</option>
                   <option value="600">600 Level</option>
+                </select>
+              </div>
+
+              {/* Academic Year */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  Academic Year
+                </label>
+                <select
+                  value={selectedAcademicYear}
+                  onChange={(e) => setSelectedAcademicYear(e.target.value)}
+                  className="w-full h-11 min-h-[44px] bg-white border border-slate-200 rounded-xl px-3.5 text-sm text-slate-800 focus:outline-none focus:border-[#7c3aed]"
+                >
+                  <option value="all">All Academic Years</option>
+                  {academicYearOptions.map((year) => (
+                    <option key={year} value={year}>
+                      {year} Session
+                    </option>
+                  ))}
                 </select>
               </div>
 

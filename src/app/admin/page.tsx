@@ -43,12 +43,14 @@ interface UploadSuccessInfo {
   downloadUrl?: string;
 }
 
-const DEPARTMENTS = [
+const FALLBACK_DEPARTMENTS = [
   'Department of Pharmaceutical Chemistry',
-  'Department of Pharmacology & Therapeutics',
+  'Department of Pharmacology & Toxicology',
+  'Department of Pharmaceutics & Pharmaceutical Technology',
   'Department of Pharmaceutics',
   'Department of Pharmacognosy',
   'Department of Clinical Pharmacy',
+  'Pharmaceutical Microbiology and Biotechnology',
   'Department of Social & Administrative Pharmacy',
   'Department of Chemistry',
   'Department of Mathematics',
@@ -77,13 +79,17 @@ function inferDepartmentFromCode(code: string): string {
     case 'PCH':
       return 'Department of Pharmaceutical Chemistry';
     case 'PCO':
-      return 'Department of Pharmacology & Therapeutics';
+    case 'PHA':
+      return 'Department of Pharmacology & Toxicology';
     case 'PCT':
-      return 'Department of Pharmaceutics';
+      return 'Department of Pharmaceutics & Pharmaceutical Technology';
     case 'PCG':
       return 'Department of Pharmacognosy';
     case 'PCP':
+    case 'PCL':
       return 'Department of Clinical Pharmacy';
+    case 'PMB':
+      return 'Pharmaceutical Microbiology and Biotechnology';
     case 'SAP':
     case 'PSA':
       return 'Department of Social & Administrative Pharmacy';
@@ -187,6 +193,7 @@ export default function AdminDashboardPage() {
   const [dbSlides, setDbSlides] = useState<any[]>([]);
   const [dbPastQuestions, setDbPastQuestions] = useState<any[]>([]);
   const [dbTutorials, setDbTutorials] = useState<any[]>([]);
+  const [dbDepartments, setDbDepartments] = useState<string[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
 
   // Shared course picker / custom mode
@@ -200,10 +207,9 @@ export default function AdminDashboardPage() {
 
   // Slide fields
   const [slideTitle, setSlideTitle] = useState('');
-  const [totalPages, setTotalPages] = useState('20');
 
-  // Past question fields
-  const [academicYear, setAcademicYear] = useState('2024/2025');
+  // Academic session (shared by slides & past questions)
+  const [academicYear, setAcademicYear] = useState('2025/2026');
   const [examType, setExamType] = useState(EXAM_TYPES[0]);
   const [examiners, setExaminers] = useState('Departmental Examination Board');
   const [hasVerifiedSolutions, setHasVerifiedSolutions] = useState(true);
@@ -230,6 +236,35 @@ export default function AdminDashboardPage() {
   const [uploadStepText, setUploadStepText] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState<UploadSuccessInfo | null>(null);
+
+  // Dynamic department list: live Supabase departments first, merged with fallbacks (no duplicates)
+  const departmentOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    // Prefer exact department names straight from Supabase first
+    for (const d of dbDepartments) {
+      const clean = d.trim();
+      if (clean && !map.has(clean.toLowerCase())) {
+        map.set(clean.toLowerCase(), clean);
+      }
+    }
+    for (const c of dbCourses) {
+      const clean = String(c.department || '').trim();
+      if (clean && !map.has(clean.toLowerCase())) {
+        map.set(clean.toLowerCase(), clean);
+      }
+    }
+    // If Supabase returned live departments, use them as the primary list; add fallbacks only if none loaded yet
+    if (map.size === 0) {
+      for (const d of FALLBACK_DEPARTMENTS) {
+        map.set(d.toLowerCase(), d);
+      }
+    }
+    // Always ensure the currently selected department is present so the dropdown never looks blank
+    if (department.trim() && !map.has(department.trim().toLowerCase())) {
+      map.set(department.trim().toLowerCase(), department.trim());
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [dbDepartments, dbCourses, department]);
 
   const courseOptions = useMemo(() => {
     const map = new Map<
@@ -287,10 +322,25 @@ export default function AdminDashboardPage() {
       const res = await fetch('/api/admin/records');
       if (res.ok) {
         const json = await res.json();
-        setDbCourses(json.courses || []);
+        const loadedCourses = json.courses || [];
+        const loadedDepts: string[] = json.departments || [];
+        setDbCourses(loadedCourses);
         setDbSlides(json.slides || []);
         setDbPastQuestions(json.pastQuestions || []);
         setDbTutorials(json.tutorials || []);
+        setDbDepartments(loadedDepts);
+
+        // Keep selected course's department synced with live Supabase value
+        const match = loadedCourses.find(
+          (c: any) =>
+            String(c.course_code || '').toUpperCase().replace(/\s+/g, '') ===
+            selectedCourseCode.toUpperCase().replace(/\s+/g, '')
+        );
+        if (match?.department) {
+          setDepartment(String(match.department).trim());
+        } else if (loadedDepts.length > 0 && !loadedDepts.includes(department)) {
+          setDepartment(loadedDepts[0]);
+        }
       }
     } catch {
       // ignore
@@ -487,9 +537,9 @@ export default function AdminDashboardPage() {
           level,
           semester,
           title: slideTitle.trim(),
+          academic_session: academicYear.trim() || '2025/2026',
           file_url: uploaded!.browserDownloadUrl,
           pdf_url: uploaded!.browserDownloadUrl,
-          total_pages: parseInt(totalPages || '20', 10) || 20,
           file_size: uploaded!.fileSize,
           is_verified: true,
         };
@@ -507,7 +557,6 @@ export default function AdminDashboardPage() {
           exam_type: examType,
           examiners: examiners.trim() || 'Departmental Examination Board',
           has_verified_solutions: hasVerifiedSolutions,
-          total_pages: parseInt(totalPages || '8', 10) || 8,
           file_size: uploaded!.fileSize,
         };
       } else if (activeTab === 'course') {
@@ -925,9 +974,9 @@ export default function AdminDashboardPage() {
                           onChange={(e) => setDepartment(e.target.value)}
                           className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
                         >
-                          {DEPARTMENTS.map((d) => (
+                          {departmentOptions.map((d) => (
                             <option key={d} value={d}>
-                              {d.replace('Department of ', '')}
+                              {d}
                             </option>
                           ))}
                         </select>
@@ -940,7 +989,7 @@ export default function AdminDashboardPage() {
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                           2. Slide / Lecture Details
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                           <input
                             type="text"
                             value={slideTitle}
@@ -950,14 +999,12 @@ export default function AdminDashboardPage() {
                             className="sm:col-span-3 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
                           />
                           <input
-                            type="number"
-                            min={1}
-                            max={999}
-                            value={totalPages}
-                            onChange={(e) => setTotalPages(e.target.value)}
-                            placeholder="Pages"
-                            title="Approximate page count"
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            type="text"
+                            value={academicYear}
+                            onChange={(e) => setAcademicYear(e.target.value)}
+                            placeholder="Session (e.g. 2025/2026)"
+                            title="Academic Session"
+                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
                           />
                         </div>
                       </div>
@@ -1111,7 +1158,7 @@ export default function AdminDashboardPage() {
                     {activeTab !== 'tutorial' && (
                       <div className="space-y-2">
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          3. Drag &amp; Drop PDF File {activeTab === 'course' ? '(Optional Syllabus)' : ''}
+                          3. Drag &amp; Drop File (PDF, PPTX, DOCX, JPEG/PNG) {activeTab === 'course' ? '(Optional Syllabus)' : ''}
                         </label>
 
                         <div
@@ -1133,7 +1180,7 @@ export default function AdminDashboardPage() {
                           <input
                             ref={fileInputRef}
                             type="file"
-                            accept=".pdf,.pptx,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp"
+                            accept=".pdf,.pptx,.pptm,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif"
                             onChange={(e) => handleFileChosen(e.target.files?.[0] || null)}
                             className="hidden"
                           />
@@ -1171,11 +1218,11 @@ export default function AdminDashboardPage() {
                                 <UploadCloud className="w-6 h-6" />
                               </div>
                               <p className="text-sm font-semibold text-[#0F172A]">
-                                Drag &amp; drop your PDF here, or{' '}
+                                Drag &amp; drop your file here, or{' '}
                                 <span className="text-[#7C3AED] underline">browse files</span>
                               </p>
                               <p className="text-xs text-slate-500">
-                                Uploads directly to your public GitHub Release and saves the link in Supabase
+                                Supports PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG &amp; WEBP — uploads to GitHub Releases and saves in Supabase
                               </p>
                             </div>
                           )}

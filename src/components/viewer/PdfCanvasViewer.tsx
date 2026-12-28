@@ -27,7 +27,7 @@ export type SupportedFileType = 'pdf' | 'powerpoint' | 'word' | 'image' | 'gener
 export function detectFileType(url: string): SupportedFileType {
   if (!url) return 'pdf';
   const clean = url.split('?')[0].split('#')[0].toLowerCase();
-  if (clean.endsWith('.pptx') || clean.endsWith('.ppt')) return 'powerpoint';
+  if (clean.endsWith('.pptx') || clean.endsWith('.pptm') || clean.endsWith('.ppt')) return 'powerpoint';
   if (clean.endsWith('.docx') || clean.endsWith('.doc')) return 'word';
   if (
     clean.endsWith('.png') ||

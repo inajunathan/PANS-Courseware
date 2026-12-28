@@ -17,6 +17,7 @@ ALTER TABLE IF EXISTS public.courses
 
 ALTER TABLE IF EXISTS public.course_slides
   ADD COLUMN IF NOT EXISTS file_url TEXT,
+  ADD COLUMN IF NOT EXISTS academic_session TEXT DEFAULT '2025/2026',
   ADD COLUMN IF NOT EXISTS unit_number INTEGER DEFAULT 1;
 
 ALTER TABLE IF EXISTS public.past_questions
@@ -133,6 +134,9 @@ UPDATE public.tutorials SET
 CREATE INDEX IF NOT EXISTS idx_tutorials_search_vector
   ON public.tutorials USING GIN (search_vector);
 
--- 5. Ensure public read access (SELECT) is granted for anon & authenticated roles
-GRANT USAGE ON SCHEMA public TO anon, authenticated;
+-- 5. Ensure public read access (SELECT) for anon/authenticated AND full write access for service_role (sb_secret_...)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT SELECT ON public.courses, public.course_slides, public.past_questions, public.tutorials TO anon, authenticated;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;

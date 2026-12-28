@@ -63,6 +63,7 @@ export async function GET() {
               totalPages: s.total_pages || 20,
               fileSize: s.file_size || "2.0 MB",
               pdfUrl: s.file_url || s.pdf_url,
+              session: s.academic_session || s.academic_year || s.session || "2025/2026",
               dateUploaded: s.created_at
                 ? new Date(s.created_at).toLocaleDateString()
                 : "Recent",

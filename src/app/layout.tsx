@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PANS Courseware Hub | Pharmacy Academic Repository & Past Questions",
+  title: "PANS Courseware",
   description: "Curated lecture notes, official past questions, and student-led video tutorials structured for every pharmacy student from 100L to 600L.",
   icons: {
     icon: "/assets/pans_academic_logo.svg",

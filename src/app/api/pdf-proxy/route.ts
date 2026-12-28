@@ -23,12 +23,18 @@ function inferInlineContentType(urlPath: string, upstreamType: string | null): s
   if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
   if (clean.endsWith(".webp")) return "image/webp";
   if (clean.endsWith(".svg")) return "image/svg+xml";
+  if (clean.endsWith(".gif")) return "image/gif";
   if (clean.endsWith(".pptx")) {
     return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
   }
+  if (clean.endsWith(".pptm")) {
+    return "application/vnd.ms-powerpoint.presentation.macroEnabled.12";
+  }
+  if (clean.endsWith(".ppt")) return "application/vnd.ms-powerpoint";
   if (clean.endsWith(".docx")) {
     return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   }
+  if (clean.endsWith(".doc")) return "application/msword";
   // GitHub Releases returns application/octet-stream — default to application/pdf so browsers render inline
   if (!upstreamType || upstreamType.includes("octet-stream")) {
     return "application/pdf";

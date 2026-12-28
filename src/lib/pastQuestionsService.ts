@@ -41,13 +41,17 @@ export function inferDepartment(
     case "PCH":
       return "Department of Pharmaceutical Chemistry";
     case "PCO":
-      return "Department of Pharmacology & Therapeutics";
+    case "PHA":
+      return "Department of Pharmacology & Toxicology";
     case "PCT":
-      return "Department of Pharmaceutics";
+      return "Department of Pharmaceutics & Pharmaceutical Technology";
     case "PCG":
       return "Department of Pharmacognosy";
     case "PCP":
+    case "PCL":
       return "Department of Clinical Pharmacy";
+    case "PMB":
+      return "Pharmaceutical Microbiology and Biotechnology";
     case "SAP":
     case "PSA":
       return "Department of Social & Administrative Pharmacy";

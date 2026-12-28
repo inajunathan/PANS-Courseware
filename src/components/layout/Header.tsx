@@ -303,7 +303,7 @@ export default function Header() {
         {/* Drawer Footer */}
         <div className="p-4 border-t border-slate-100 bg-slate-50 text-center">
           <p className="text-[11px] text-slate-500 font-medium">
-            College of Pharmacy • PANS Courseware Hub
+            College of Pharmacy • PANS Courseware
           </p>
         </div>
       </nav>

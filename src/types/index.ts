@@ -21,6 +21,7 @@ export interface LectureUnit {
   totalPages: number;
   fileSize: string;
   pdfUrl?: string;
+  session?: string;
   dateUploaded: string;
   isVerified: boolean;
 }
@@ -41,6 +42,7 @@ export interface Course {
   tutorialCount: number;
   pdfUrl?: string;
   pdf_storage_url?: string;
+  academicYear?: string;
   lectureUnits: LectureUnit[];
 }
 

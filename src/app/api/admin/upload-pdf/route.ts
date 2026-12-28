@@ -7,20 +7,32 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/msword",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-]);
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".pptx":
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".pptm": "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".docx":
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".doc": "application/msword",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+const ALLOWED_MIME_TYPES = new Set(Object.values(EXTENSION_MIME_MAP));
+
+function getExtension(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  return dot > 0 ? filename.slice(dot).toLowerCase() : "";
+}
 
 /**
  * Protected Server-Side Upload API Route
- * Uploads PDFs / lecture slides directly to the designated GitHub Release via
+ * Uploads PDF, PPTX, PPT, DOCX, DOC, JPEG, PNG, WEBP, and GIF files directly to the designated GitHub Release via:
  * https://uploads.github.com/repos/{owner}/{repo}/releases/{release_id}/assets?name={filename}
  */
 export async function POST(request: NextRequest) {
@@ -44,7 +56,7 @@ export async function POST(request: NextRequest) {
 
     if (!file || !(file instanceof Blob)) {
       return NextResponse.json(
-        { error: "Missing PDF file in multipart form data." },
+        { error: "Missing file in multipart form data." },
         { status: 400 }
       );
     }
@@ -53,20 +65,24 @@ export async function POST(request: NextRequest) {
       "name" in file && typeof (file as File).name === "string"
         ? (file as File).name
         : "document.pdf";
-    const contentType = file.type || "application/pdf";
+    const ext = getExtension(originalFilename);
+    const inferredMime = EXTENSION_MIME_MAP[ext];
+    const browserMime = (file.type || "").trim().toLowerCase();
 
-    if (
-      contentType &&
-      !ALLOWED_MIME_TYPES.has(contentType) &&
-      !originalFilename.toLowerCase().endsWith(".pdf")
-    ) {
+    // Accept if EITHER the file extension OR the browser MIME type is supported
+    // (Windows browsers often send empty or application/octet-stream for .pptx/.docx)
+    if (!inferredMime && !ALLOWED_MIME_TYPES.has(browserMime)) {
       return NextResponse.json(
         {
-          error: `Unsupported file type (${contentType}). Upload PDF, PPTX, DOCX, or image files.`,
+          error: `Unsupported file type (${ext || browserMime || "unknown"}). Allowed formats: PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG, WEBP, GIF.`,
         },
         { status: 400 }
       );
     }
+
+    const resolvedContentType =
+      inferredMime ||
+      (ALLOWED_MIME_TYPES.has(browserMime) ? browserMime : "application/pdf");
 
     const courseCode = String(formData.get("courseCode") || "COURSE").trim();
     const title = String(formData.get("title") || "").trim();
@@ -78,7 +94,7 @@ export async function POST(request: NextRequest) {
     const uploaded = await uploadPdfToGitHubRelease({
       fileBuffer,
       originalFilename,
-      contentType,
+      contentType: resolvedContentType,
       courseCode,
       title,
       category,
@@ -103,7 +119,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          err?.message || "Failed to upload PDF asset to GitHub Releases.",
+          err?.message || "Failed to upload file asset to GitHub Releases.",
       },
       { status: 500 }
     );

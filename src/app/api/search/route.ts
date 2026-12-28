@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const type = (sp.get("type") || "all") as
     | "all"
     | "course"
+    | "pdf"
     | "past_question"
     | "tutorial";
   const level = sp.get("level") || "all";
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
 
   if (isSupabaseConfigured && query.length > 0) {
     try {
-      const [coursesRes, pqRes, tutRes] = await Promise.all([
+      const [coursesRes, slidesRes, pqRes, tutRes] = await Promise.all([
         supabaseAdmin
           .from("courses")
           .select("id, course_code, course_title, department, level, semester, description")
@@ -35,6 +36,11 @@ export async function GET(request: NextRequest) {
             type: "websearch",
             config: "english",
           })
+          .limit(30),
+        supabaseAdmin
+          .from("course_slides")
+          .select("id, title, file_url, pdf_url, file_size, courses(course_code, course_title, department, level, semester)")
+          .ilike("title", `%${query}%`)
           .limit(30),
         supabaseAdmin
           .from("past_questions")
@@ -83,6 +89,40 @@ export async function GET(request: NextRequest) {
             badge: `${lvl}L`,
             badgeColor: "purple",
             metadata: {},
+            keywords: [],
+          });
+        }
+
+        for (const s of (slidesRes.data || []) as any[]) {
+          const code = String(s.courses?.course_code || "COURSE").trim();
+          const courseTitle = String(s.courses?.course_title || code).trim();
+          const dept = String(s.courses?.department || inferDepartment(code));
+          const lvlMatch = code.match(/([1-6])\d{2}/);
+          const lvl = lvlMatch
+            ? `${lvlMatch[1]}00`
+            : String(s.courses?.level || "400").replace(/L$/i, "");
+          const fileUrl = String(s.file_url || s.pdf_url || "").toLowerCase();
+          const badge = fileUrl.endsWith(".pptm")
+            ? "PPTM"
+            : fileUrl.endsWith(".pptx") || fileUrl.endsWith(".ppt")
+              ? "PPTX"
+              : fileUrl.endsWith(".docx") || fileUrl.endsWith(".doc")
+                ? "DOCX"
+                : "PDF";
+          hits.push({
+            objectID: `pdf-${s.id}`,
+            type: "pdf",
+            title: s.title,
+            code,
+            subtitle: `${code} • ${courseTitle}${s.file_size ? ` • ${s.file_size}` : ""}`,
+            description: `${badge} lecture material for ${code} (${lvl}L ${dept}).`,
+            level: lvl,
+            semester: s.courses?.semester || "First",
+            department: dept,
+            url: `/viewer/${s.id}`,
+            badge,
+            badgeColor: "emerald",
+            metadata: { fileSize: s.file_size },
             keywords: [],
           });
         }
@@ -154,6 +194,7 @@ export async function GET(request: NextRequest) {
           const facets = {
             all: filtered.length,
             courses: filtered.filter((r) => r.type === "course").length,
+            pdfs: filtered.filter((r) => r.type === "pdf").length,
             pastQuestions: filtered.filter((r) => r.type === "past_question").length,
             tutorials: filtered.filter((r) => r.type === "tutorial").length,
           };

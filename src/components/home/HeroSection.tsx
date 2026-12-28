@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, FileText, PlayCircle, School } from 'lucide-react';
+import { BookOpen, FileText, PlayCircle } from 'lucide-react';
 import StitchSearchBar from '@/components/search/StitchSearchBar';
 
 export default function HeroSection() {
@@ -117,14 +117,6 @@ export default function HeroSection() {
       </div>
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
-        {/* Pill Badge */}
-        <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 px-4 py-1.5 rounded-full text-[#E9D5FF] mb-6 backdrop-blur-sm shadow-sm">
-          <School className="w-4 h-4 text-[#C084FC]" />
-          <span className="text-xs uppercase tracking-wider text-white font-semibold">
-            Pharmacy Student Repository
-          </span>
-        </div>
-
         {/* Main Display Headline with subtle bounce micro-interaction on hover */}
         <h1 className="font-['Montserrat',sans-serif] text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-tight max-w-4xl mx-auto mb-5">
           Your Pharmacy School Resources,{' '}
@@ -139,7 +131,7 @@ export default function HeroSection() {
         </p>
 
         {/* Main Search Bar with Instant Live Dropdown Preview */}
-        <div className="w-full max-w-2xl mx-auto mb-6 relative">
+        <div className="w-full max-w-2xl mx-auto mb-6 relative z-30">
           <StitchSearchBar
             value={query}
             onChange={setQuery}

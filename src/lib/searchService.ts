@@ -6,7 +6,7 @@ import { inferDepartment } from "./pastQuestionsService";
 import { Course } from "@/types";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-export type SearchRecordType = "course" | "past_question" | "tutorial";
+export type SearchRecordType = "course" | "pdf" | "past_question" | "tutorial";
 
 export interface UnifiedSearchRecord {
   objectID: string;
@@ -50,8 +50,25 @@ export interface SearchFilters {
 export interface SearchFacetCounts {
   all: number;
   courses: number;
+  pdfs: number;
   pastQuestions: number;
   tutorials: number;
+}
+
+function getFileFormatBadge(url?: string): string {
+  const clean = (url || "").split("?")[0].toLowerCase();
+  if (clean.endsWith(".pptm")) return "PPTM";
+  if (clean.endsWith(".pptx") || clean.endsWith(".ppt")) return "PPTX";
+  if (clean.endsWith(".docx") || clean.endsWith(".doc")) return "DOCX";
+  if (
+    clean.endsWith(".jpg") ||
+    clean.endsWith(".jpeg") ||
+    clean.endsWith(".png") ||
+    clean.endsWith(".webp")
+  ) {
+    return "Image";
+  }
+  return "PDF";
 }
 
 export interface SearchResponse {
@@ -97,6 +114,42 @@ function buildLocalSearchIndex(): UnifiedSearchRecord[] {
         `${c.level} level`,
       ],
     });
+
+    // Also index individual lecture PDFs & slides for direct PDF search
+    for (const u of c.lectureUnits || []) {
+      const cleanTitle = u.title.replace(/^Unit\s+\d+[:\s-]*/i, "");
+      const fmt = getFileFormatBadge(u.pdfUrl);
+      records.push({
+        objectID: `pdf-${u.id}`,
+        type: "pdf",
+        title: cleanTitle,
+        code: c.code,
+        subtitle: `${c.code} • ${c.title} • ${u.fileSize || "Document"}`,
+        description: `${fmt} lecture material for ${c.code} (${c.level}L ${c.department}).`,
+        level: c.level,
+        semester: c.semester,
+        department: c.department,
+        specialization: c.specialization,
+        url: `/viewer/${u.id}`,
+        badge: fmt,
+        badgeColor: "emerald",
+        metadata: {
+          fileSize: u.fileSize,
+        },
+        keywords: [
+          cleanTitle.toLowerCase(),
+          c.code.toLowerCase(),
+          c.code.toLowerCase().replace(/\s+/g, ""),
+          c.title.toLowerCase(),
+          c.department.toLowerCase(),
+          `${c.level}l`,
+          "pdf",
+          "slide",
+          "lecture note",
+          fmt.toLowerCase(),
+        ],
+      });
+    }
   }
 
   for (const pq of pastQuestionsData) {
@@ -106,7 +159,7 @@ function buildLocalSearchIndex(): UnifiedSearchRecord[] {
       title: `${pq.courseCode} ${pq.examType}`,
       code: pq.courseCode,
       subtitle: `${pq.courseTitle} • ${pq.session}`,
-      description: `Official past examination paper by ${pq.examiners}. Includes ${pq.totalPages} pages (${pq.fileSize}).`,
+      description: `Official past examination paper by ${pq.examiners} (${pq.fileSize}).`,
       level: pq.level,
       semester: pq.semester,
       department: pq.department || inferDepartment(pq.courseCode),
@@ -210,16 +263,21 @@ function getFuseInstance(): Fuse<UnifiedSearchRecord> {
 }
 
 /**
- * Dynamically enriches the Fuse.js search index with live courses retrieved from Supabase
+ * Dynamically enriches the Fuse.js search index with live courses & their PDF slides from Supabase
  */
 export function updateSearchIndexWithCourses(liveCourses: Course[]): void {
   if (!liveCourses || liveCourses.length === 0) return;
   const current = getLocalSearchIndex();
-  const otherRecords = current.filter((r) => r.type !== "course");
+  const otherRecords = current.filter(
+    (r) => r.type !== "course" && r.type !== "pdf"
+  );
 
-  const newCourseRecords: UnifiedSearchRecord[] = liveCourses.map((c) => {
+  const newCourseRecords: UnifiedSearchRecord[] = [];
+  const newPdfRecords: UnifiedSearchRecord[] = [];
+
+  for (const c of liveCourses) {
     const lectureKeywords = (c.lectureUnits || []).map((u) => u.title).join(" ");
-    return {
+    newCourseRecords.push({
       objectID: `course-${c.id}`,
       type: "course",
       title: c.title,
@@ -248,25 +306,63 @@ export function updateSearchIndexWithCourses(liveCourses: Course[]): void {
         `${c.level}l`,
         `${c.level} level`,
       ],
-    };
-  });
+    });
 
-  cachedIndex = [...newCourseRecords, ...otherRecords];
+    for (const u of c.lectureUnits || []) {
+      const cleanTitle = u.title.replace(/^Unit\s+\d+[:\s-]*/i, "");
+      const fmt = getFileFormatBadge(u.pdfUrl);
+      newPdfRecords.push({
+        objectID: `pdf-${u.id}`,
+        type: "pdf",
+        title: cleanTitle,
+        code: c.code,
+        subtitle: `${c.code} • ${c.title} • ${u.fileSize || "Document"}`,
+        description: `${fmt} lecture material for ${c.code} (${c.level}L ${c.department}).`,
+        level: c.level,
+        semester: c.semester,
+        department: c.department,
+        specialization: c.specialization,
+        url: `/viewer/${u.id}`,
+        badge: fmt,
+        badgeColor: "emerald",
+        metadata: {
+          fileSize: u.fileSize,
+        },
+        keywords: [
+          cleanTitle.toLowerCase(),
+          c.code.toLowerCase(),
+          c.code.toLowerCase().replace(/\s+/g, ""),
+          c.title.toLowerCase(),
+          c.department.toLowerCase(),
+          `${c.level}l`,
+          "pdf",
+          "slide",
+          "lecture note",
+          fmt.toLowerCase(),
+        ],
+      });
+    }
+  }
+
+  cachedIndex = [...newCourseRecords, ...newPdfRecords, ...otherRecords];
   cachedFuse = rebuildFuseInstance(cachedIndex);
 }
 
 /**
- * Lazily hydrates lightweight Supabase metadata into Fuse.js once per browser session
+ * Lazily hydrates lightweight Supabase metadata (courses, PDF slides, past questions, tutorials) into Fuse.js once per browser session
  */
 async function ensureLiveMetadataHydrated(): Promise<void> {
   if (liveMetadataHydrated || !isSupabaseConfigured) return;
   liveMetadataHydrated = true;
 
   try {
-    const [coursesRes, pqRes, tutRes] = await Promise.all([
+    const [coursesRes, slidesRes, pqRes, tutRes] = await Promise.all([
       supabase
         .from("courses")
-        .select("id, course_code, course_title, department, level, semester, description"),
+        .select("id, course_code, course_title, department, level, semester, description, file_url, pdf_storage_url"),
+      supabase
+        .from("course_slides")
+        .select("id, course_id, title, file_url, pdf_url, file_size, courses(course_code, course_title, department, level, semester)"),
       supabase
         .from("past_questions")
         .select(
@@ -314,6 +410,53 @@ async function ensureLiveMetadataHydrated(): Promise<void> {
             String(c.course_title || "").toLowerCase(),
             String(c.department || "").toLowerCase(),
             `${level}l`,
+          ],
+        });
+      }
+    }
+
+    if (!slidesRes.error && slidesRes.data?.length) {
+      for (const s of slidesRes.data as any[]) {
+        const title = String(s.title || "").trim();
+        if (!title) continue;
+        const code = String(s.courses?.course_code || "COURSE").trim();
+        const courseTitle = String(s.courses?.course_title || code).trim();
+        const dept = String(s.courses?.department || inferDepartment(code));
+        const lvlMatch = code.match(/([1-6])\d{2}/);
+        const level = lvlMatch
+          ? `${lvlMatch[1]}00`
+          : String(s.courses?.level || "400").replace(/L$/i, "");
+        const fileUrl = s.file_url || s.pdf_url || "";
+        const fmt = getFileFormatBadge(fileUrl);
+        const id = `pdf-${s.id}`;
+        recordMap.set(id, {
+          objectID: id,
+          type: "pdf",
+          title,
+          code,
+          subtitle: `${code} • ${courseTitle}${s.file_size ? ` • ${s.file_size}` : ""}`,
+          description: `${fmt} lecture material for ${code} (${level}L ${dept}).`,
+          level,
+          semester: s.courses?.semester || "First",
+          department: dept,
+          specialization: dept,
+          url: `/viewer/${s.id}`,
+          badge: fmt,
+          badgeColor: "emerald",
+          metadata: {
+            fileSize: s.file_size,
+          },
+          keywords: [
+            title.toLowerCase(),
+            code.toLowerCase(),
+            code.toLowerCase().replace(/\s+/g, ""),
+            courseTitle.toLowerCase(),
+            dept.toLowerCase(),
+            `${level}l`,
+            "pdf",
+            "slide",
+            "note",
+            fmt.toLowerCase(),
           ],
         });
       }
@@ -449,6 +592,7 @@ function applyFiltersAndFacets(
   const nonTypeFiltered = candidates.filter(matchesNonTypeFilters);
 
   const countCourses = nonTypeFiltered.filter((r) => r.type === "course").length;
+  const countPdfs = nonTypeFiltered.filter((r) => r.type === "pdf").length;
   const countPastQuestions = nonTypeFiltered.filter(
     (r) => r.type === "past_question"
   ).length;
@@ -468,8 +612,9 @@ function applyFiltersAndFacets(
     hits,
     totalHits: hits.length,
     facets: {
-      all: countCourses + countPastQuestions + countTutorials,
+      all: countCourses + countPdfs + countPastQuestions + countTutorials,
       courses: countCourses,
+      pdfs: countPdfs,
       pastQuestions: countPastQuestions,
       tutorials: countTutorials,
     },
@@ -497,26 +642,43 @@ export async function searchCourseware(
     return applyFiltersAndFacets(allRecords, filters, "fuse_js", startTime);
   }
 
-  // Exact/prefix code matches first (e.g. "PCH 401" or "pch401"), followed by Fuse.js fuzzy matches
-  const qNoSpace = cleanQuery.toLowerCase().replace(/\s+/g, "");
-  const exactMatches: UnifiedSearchRecord[] = [];
-  const exactIds = new Set<string>();
+  // Exact course code matches (e.g. "PCH 401" or "pch401") -> return ONLY exact course matches
+  const qNoSpace = cleanQuery.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const exactCodeMatches = allRecords.filter(
+    (rec) => rec.code.toLowerCase().replace(/[^a-z0-9]/g, "") === qNoSpace
+  );
+  if (exactCodeMatches.length > 0) {
+    return applyFiltersAndFacets(exactCodeMatches, filters, "fuse_js", startTime);
+  }
+
+  // Direct title/filename substring matches (especially for uploaded PDFs, notes & slides)
+  const cleanLower = cleanQuery.toLowerCase();
+  const directTitleMatches: UnifiedSearchRecord[] = [];
+  const seenIds = new Set<string>();
 
   for (const rec of allRecords) {
-    const codeNoSpace = rec.code.toLowerCase().replace(/\s+/g, "");
-    if (codeNoSpace === qNoSpace || codeNoSpace.startsWith(qNoSpace)) {
-      exactMatches.push(rec);
-      exactIds.add(rec.objectID);
+    const codeNoSpace = rec.code.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (codeNoSpace.startsWith(qNoSpace) || rec.title.toLowerCase().includes(cleanLower)) {
+      directTitleMatches.push(rec);
+      seenIds.add(rec.objectID);
     }
   }
+
+  // Sort direct matches so exact title starts-with and PDFs/courses appear cleanly at top
+  directTitleMatches.sort((a, b) => {
+    const aStarts = a.title.toLowerCase().startsWith(cleanLower) ? 1 : 0;
+    const bStarts = b.title.toLowerCase().startsWith(cleanLower) ? 1 : 0;
+    if (aStarts !== bStarts) return bStarts - aStarts;
+    return 0;
+  });
 
   const fuseResults = getFuseInstance()
     .search(cleanQuery)
     .map((r) => r.item)
-    .filter((item) => !exactIds.has(item.objectID));
+    .filter((item) => !seenIds.has(item.objectID));
 
   return applyFiltersAndFacets(
-    [...exactMatches, ...fuseResults],
+    [...directTitleMatches, ...fuseResults],
     filters,
     "fuse_js",
     startTime

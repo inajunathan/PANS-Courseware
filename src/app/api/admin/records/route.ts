@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/adminAuth";
-import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import {
+  supabaseAdmin,
+  isSupabaseConfigured,
+  getSupabaseConfigStatus,
+} from "@/lib/supabase";
 import { deleteGitHubReleaseAssetByUrl } from "@/lib/githubReleases";
 import { inferDepartment } from "@/lib/pastQuestionsService";
 
@@ -22,6 +26,43 @@ function isValidYouTubeUrl(url: string): boolean {
 }
 
 /**
+ * Inserts a row into a Supabase table, automatically stripping any optional column
+ * if PostgREST reports PGRST204 ("Could not find the '<col>' column ... in the schema cache").
+ */
+async function insertWithSchemaFallback(
+  table: string,
+  payload: Record<string, any>
+) {
+  const working = { ...payload };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { data, error } = await supabaseAdmin
+      .from(table)
+      .insert(working)
+      .select("*")
+      .single();
+
+    if (!error && data) {
+      return { data, error: null };
+    }
+
+    const msg = error?.message || "";
+    const missingColMatch = msg.match(
+      /Could not find the '([^']+)' column of/i
+    );
+    if (missingColMatch && missingColMatch[1] in working) {
+      delete working[missingColMatch[1]];
+      continue;
+    }
+
+    return { data: null, error };
+  }
+  return {
+    data: null,
+    error: { message: `Failed to insert into ${table} after schema retries.` },
+  };
+}
+
+/**
  * Helper: Finds an existing course by course_code or creates one in Supabase.
  */
 async function ensureCourseRow(params: {
@@ -34,27 +75,45 @@ async function ensureCourseRow(params: {
   fileUrl?: string;
 }) {
   const code = params.courseCode.trim().toUpperCase();
-  const codeNoSpaces = code.replace(/\s+/g, "");
+  const codeKey = code.replace(/[^A-Z0-9]/g, "");
 
-  const { data: existing } = await supabaseAdmin
+  // Fetch all courses and match safely (handles spacing variants like "PCH401" vs "PCH 401"
+  // and avoids .maybeSingle() returning null when multiple spacing variants exist)
+  const { data: allCourses } = await supabaseAdmin
     .from("courses")
-    .select("*")
-    .or(`course_code.ilike.${code},course_code.ilike.${codeNoSpaces}`)
-    .maybeSingle();
+    .select("*");
+
+  const existing =
+    (allCourses || []).find(
+      (c: any) => String(c.course_code || "").trim().toUpperCase() === code
+    ) ||
+    (allCourses || []).find(
+      (c: any) =>
+        String(c.course_code || "")
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "") === codeKey
+    ) ||
+    null;
 
   if (existing) {
+    const codeLevelMatch = code.match(/([1-6])\d{2}/);
+    const derivedLevel = codeLevelMatch ? `${codeLevelMatch[1]}00` : params.level;
+    const updatePayload: Record<string, any> = {};
     if (params.fileUrl) {
-      const updatePayload: Record<string, any> = {
-        file_url: params.fileUrl,
-        pdf_storage_url: params.fileUrl,
-      };
+      updatePayload.file_url = params.fileUrl;
+      updatePayload.pdf_storage_url = params.fileUrl;
+    }
+    if (derivedLevel && existing.level !== derivedLevel) {
+      updatePayload.level = derivedLevel;
+    }
+    if (Object.keys(updatePayload).length > 0) {
       const { error: uErr } = await supabaseAdmin
         .from("courses")
         .update(updatePayload)
         .eq("id", existing.id);
 
-      // Graceful fallback if migration 07 (`file_url`) hasn't been run yet
-      if (uErr && uErr.message?.includes("file_url")) {
+      // Graceful fallback if migration 07 columns aren't present
+      if (uErr && params.fileUrl) {
         await supabaseAdmin
           .from("courses")
           .update({ pdf_storage_url: params.fileUrl })
@@ -65,42 +124,46 @@ async function ensureCourseRow(params: {
   }
 
   const department = inferDepartment(code, params.department);
+  const codeLevelMatch = code.match(/([1-6])\d{2}/);
+  const resolvedLevel =
+    (codeLevelMatch ? `${codeLevelMatch[1]}00` : null) ||
+    params.level ||
+    "400";
   const fullInsert: Record<string, any> = {
     course_code: code,
     course_title: params.courseTitle?.trim() || code,
     department,
-    level: params.level || "400",
+    level: resolvedLevel,
     semester: params.semester || "First",
     description: params.description || null,
     file_url: params.fileUrl || null,
     pdf_storage_url: params.fileUrl || null,
   };
 
-  const { data: inserted, error } = await supabaseAdmin
-    .from("courses")
-    .insert(fullInsert)
-    .select("*")
-    .single();
+  const { data: inserted, error } = await insertWithSchemaFallback(
+    "courses",
+    fullInsert
+  );
 
   if (!error && inserted) return inserted;
 
-  // Fallback if migration 07 columns (file_url/level/semester/description) aren't added yet
-  const minimalInsert = {
-    course_code: code,
-    course_title: params.courseTitle?.trim() || code,
-    department,
-    pdf_storage_url: params.fileUrl || null,
-  };
-  const { data: fallbackRow, error: fbErr } = await supabaseAdmin
-    .from("courses")
-    .insert(minimalInsert)
-    .select("*")
-    .single();
-
-  if (fbErr || !fallbackRow) {
-    throw new Error(fbErr?.message || error?.message || "Failed to create course in Supabase.");
+  // If a race condition or spacing variant still hit uq_courses_course_code (23505), return the existing row
+  const errMsg = error?.message || "";
+  if (
+    (error as any)?.code === "23505" ||
+    errMsg.includes("uq_courses_course_code") ||
+    errMsg.includes("duplicate key")
+  ) {
+    const { data: retryRow } = await supabaseAdmin
+      .from("courses")
+      .select("*")
+      .ilike("course_code", code)
+      .limit(1)
+      .maybeSingle();
+    if (retryRow) return retryRow;
   }
-  return fallbackRow;
+
+  throw new Error(errMsg || "Failed to create course in Supabase.");
 }
 
 /**
@@ -162,11 +225,24 @@ export async function GET() {
       course_code: t.courses?.course_code || "COURSE",
     }));
 
+    // Collect distinct, live department names directly from Supabase courses & past_questions
+    const deptSet = new Set<string>();
+    for (const c of coursesRes.data || []) {
+      const d = String(c.department || "").trim();
+      if (d) deptSet.add(d);
+    }
+    for (const pq of pqsRes.data || []) {
+      const d = String(pq.department || "").trim();
+      if (d) deptSet.add(d);
+    }
+    const departments = Array.from(deptSet).sort((a, b) => a.localeCompare(b));
+
     return NextResponse.json({
       courses: coursesRes.data || [],
       slides,
       pastQuestions,
       tutorials,
+      departments,
       supabaseConfigured: true,
     });
   } catch (err: any) {
@@ -190,6 +266,16 @@ export async function POST(request: NextRequest) {
       {
         error:
           "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.",
+      },
+      { status: 503 }
+    );
+  }
+
+  if (!getSupabaseConfigStatus().serviceKeyConfigured) {
+    return NextResponse.json(
+      {
+        error:
+          "SUPABASE_SERVICE_ROLE_KEY is missing in .env.local (or Vercel). Paste your Supabase Secret key (sb_secret_... or service_role) into SUPABASE_SERVICE_ROLE_KEY and restart the dev server so /admin can save records.",
       },
       { status: 503 }
     );
@@ -219,30 +305,16 @@ export async function POST(request: NextRequest) {
       const slidePayload: Record<string, any> = {
         course_id: course.id,
         title: String(body.title).trim(),
+        academic_session: String(body.academic_session || "2025/2026").trim(),
         file_url: fileUrl,
         pdf_url: fileUrl,
-        total_pages: Number(body.total_pages) || 20,
         file_size: String(body.file_size || "2.0 MB"),
-        is_verified: body.is_verified ?? true,
       };
 
-      let { data, error } = await supabaseAdmin
-        .from("course_slides")
-        .insert(slidePayload)
-        .select("*")
-        .single();
-
-      // Fallback if migration 07 `file_url` column isn't added yet
-      if (error && error.message?.includes("file_url")) {
-        const { file_url: _omit, ...legacyPayload } = slidePayload;
-        const retry = await supabaseAdmin
-          .from("course_slides")
-          .insert(legacyPayload)
-          .select("*")
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
+      const { data, error } = await insertWithSchemaFallback(
+        "course_slides",
+        slidePayload
+      );
 
       if (error || !data) {
         throw new Error(error?.message || "Failed to insert slide in Supabase.");
@@ -286,37 +358,14 @@ export async function POST(request: NextRequest) {
         pdf_storage_url: fileUrl,
         exam_type: String(body.exam_type || "First Semester Examination"),
         has_verified_solutions: body.has_verified_solutions ?? true,
-        total_pages: Number(body.total_pages) || 8,
         file_size: String(body.file_size || "2.4 MB"),
         examiners: String(body.examiners || "Departmental Examination Board"),
       };
 
-      let { data, error } = await supabaseAdmin
-        .from("past_questions")
-        .insert(pqPayload)
-        .select("*")
-        .single();
-
-      // Graceful fallback if optional columns from migration 07 aren't present yet
-      if (error && (error.message?.includes("column") || error.code === "PGRST204")) {
-        const legacyPayload = {
-          course_id: course.id,
-          academic_year: String(body.academic_year).trim(),
-          semester: String(body.semester || "First"),
-          pdf_storage_url: fileUrl,
-          exam_type: String(body.exam_type || "First Semester Examination"),
-          has_verified_solutions: body.has_verified_solutions ?? true,
-          total_pages: Number(body.total_pages) || 8,
-          file_size: String(body.file_size || "2.4 MB"),
-        };
-        const retry = await supabaseAdmin
-          .from("past_questions")
-          .insert(legacyPayload)
-          .select("*")
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
+      const { data, error } = await insertWithSchemaFallback(
+        "past_questions",
+        pqPayload
+      );
 
       if (error || !data) {
         throw new Error(error?.message || "Failed to insert past question in Supabase.");

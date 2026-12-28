@@ -231,6 +231,7 @@ function PastQuestionsContent() {
                   className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs sm:text-sm text-[#0b1c30] focus:outline-none focus:border-[#7c3aed] transition-colors min-h-[44px]"
                 >
                   <option value="all">All Academic Years</option>
+                  <option value="2025/2026">2025/2026 Session</option>
                   <option value="2024/2025">2024/2025 Session</option>
                   <option value="2023/2024">2023/2024 Session</option>
                   <option value="2022/2023">2022/2023 Session</option>
@@ -411,6 +412,7 @@ function PastQuestionsContent() {
                   className="w-full h-11 min-h-[44px] bg-white border border-slate-200 rounded-xl px-3.5 text-sm text-slate-800 focus:outline-none focus:border-[#7c3aed]"
                 >
                   <option value="all">All Academic Years</option>
+                  <option value="2025/2026">2025/2026 Session</option>
                   <option value="2024/2025">2024/2025 Session</option>
                   <option value="2023/2024">2023/2024 Session</option>
                   <option value="2022/2023">2022/2023 Session</option>
@@ -513,9 +515,17 @@ function PastQuestionsContent() {
                       <span className="px-2.5 py-1 rounded-md bg-[#7c3aed] text-white text-xs font-bold font-['Montserrat',sans-serif]">
                         {pq.course_code}
                       </span>
-                      <span className="text-xs font-bold text-[#6B21A8] bg-[#F3E8FF] px-2.5 py-0.5 rounded-full border border-[#E9D5FF]">
-                        {pq.academic_year}
-                      </span>
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        tabIndex={-1}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6B21A8] bg-[#FAF5FF] px-3 py-1 rounded-lg border border-[#E9D5FF] font-['Montserrat',sans-serif] pointer-events-none select-none cursor-default"
+                        title="Academic Session"
+                      >
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>{(pq.academic_year || '2025/2026').replace(/\s*Session$/i, '')}</span>
+                      </button>
                     </div>
 
                     <h3 className="font-['Montserrat',sans-serif] text-base font-bold text-[#0F172A] mb-1 line-clamp-1 group-hover:text-[#630ed4] transition-colors">
@@ -533,7 +543,7 @@ function PastQuestionsContent() {
                       </div>
                       <div className="flex items-center gap-1.5">
                         <FileText className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{pq.total_pages || 8} Pages • {pq.file_size || '2.4 MB'}</span>
+                        <span>{pq.file_size || '2.4 MB'}</span>
                       </div>
                     </div>
                   </div>

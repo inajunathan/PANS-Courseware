@@ -159,23 +159,6 @@ export const pastQuestionsData: PastQuestion[] = [
     downloadCount: 2890
   },
 
-  // 500 Level
-  {
-    id: 'pq-pcp501-2024',
-    courseCode: 'PCP 501',
-    courseTitle: 'Clinical Pharmacokinetics & Therapeutic Drug Monitoring',
-    level: '500',
-    semester: 'First',
-    session: '2024/2025 Session',
-    examType: 'First Semester Examination',
-    totalPages: 8,
-    fileSize: '2.3 MB',
-    hasVerifiedSolutions: true,
-    uploadedDate: 'Aug 20, 2025',
-    examiners: 'Pharm. (Dr.) B. A. Ogundele',
-    downloadCount: 1230
-  },
-
   // 600 Level
   {
     id: 'pq-pcp601-2024',

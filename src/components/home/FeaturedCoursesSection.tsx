@@ -14,7 +14,11 @@ export default function FeaturedCoursesSection() {
     let isCurrent = true;
     fetchAllCourses().then((courses) => {
       if (isCurrent && courses && courses.length > 0) {
-        setFeaturedCourses(courses.slice(0, 3));
+        // Prioritize courses with the most uploaded slides/materials so new uploads appear on the home page
+        const sorted = [...courses].sort(
+          (a, b) => (b.lectureUnits?.length || 0) - (a.lectureUnits?.length || 0)
+        );
+        setFeaturedCourses(sorted.slice(0, 3));
       }
     }).catch(() => {});
     return () => { isCurrent = false; };

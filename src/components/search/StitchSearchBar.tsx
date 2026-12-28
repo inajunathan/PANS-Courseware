@@ -65,7 +65,7 @@ export default function StitchSearchBar({
       try {
         const res = await searchCourseware(value, {});
         if (isMounted) {
-          setLiveHits(res.hits.slice(0, 6));
+          setLiveHits(res.hits.slice(0, 8));
           setSearchTime(res.executionTimeMs);
           setDropdownOpen(true);
         }
@@ -127,6 +127,8 @@ export default function StitchSearchBar({
     switch (type) {
       case 'course':
         return <BookOpen className="w-4 h-4 text-[#7C3AED]" />;
+      case 'pdf':
+        return <FileText className="w-4 h-4 text-emerald-600" />;
       case 'past_question':
         return <FileText className="w-4 h-4 text-[#126F9A]" />;
       case 'tutorial':

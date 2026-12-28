@@ -292,35 +292,6 @@ export const coursesData: Course[] = [
     ]
   },
 
-  // 500 Level
-  {
-    id: 'pcp-501',
-    code: 'PCP 501',
-    title: 'Clinical Pharmacokinetics & Therapeutic Drug Monitoring',
-    level: '500',
-    semester: 'First',
-    units: 3,
-    specialization: 'Clinical Pharmacy & Pharmacy Practice',
-    description: 'Dosage regimen individualization, narrow therapeutic index drugs (Digoxin, Aminoglycosides, Phenytoin, Theophylline), and hepatic/renal impairment adjustments.',
-    leadLecturer: 'Pharm. (Dr.) B. A. Ogundele, FPCPharm',
-    department: 'Department of Clinical Pharmacy',
-    pdfCount: 12,
-    pqCount: 11,
-    tutorialCount: 6,
-    lectureUnits: [
-      {
-        id: 'pcp501-u1',
-        unitNumber: 1,
-        title: 'Aminoglycoside Dosing Nomograms & Peak/Trough Monitoring',
-        lecturer: 'Pharm. (Dr.) B. A. Ogundele',
-        totalPages: 38,
-        fileSize: '10.5 MB',
-        dateUploaded: 'Sep 08, 2026',
-        isVerified: true
-      }
-    ]
-  },
-
   // 600 Level (Doctor of Pharmacy Professional Year)
   {
     id: 'pcp-601',
