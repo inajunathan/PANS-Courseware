@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
-import { fetchTutorials, fetchTutorialById, DbTutorial } from '@/lib/tutorialsService';
+import { fetchTutorials, fetchTutorialById } from '@/lib/tutorialsService';
+import { getYouTubeEmbedUrl, getYouTubeWatchUrl } from '@/lib/youtube';
 import {
   ArrowLeft,
   Play,
@@ -14,20 +15,15 @@ import {
   Building,
   BookOpen,
   Sparkles,
-  Share2,
-  Download,
   FileText,
-  CheckCircle2,
-  Bookmark
+  ExternalLink
 } from 'lucide-react';
 
 /**
- * Incremental Static Regeneration (ISR) configuration
- * Revalidates every 86400 seconds (24 hours).
- * This ensures thousands of student video tutorials & written study guides
- * are statically cached across Vercel's Edge CDN, never overloading Supabase.
+ * Force-dynamic so newly uploaded YouTube tutorials from /admin
+ * are playable immediately without waiting for cache revalidation.
  */
-export const revalidate = 86400;
+export const dynamic = 'force-dynamic';
 
 /**
  * Dynamic params set to true: any tutorial added to the database
@@ -118,6 +114,15 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
     .filter((t) => t.id !== tutorial.id)
     .slice(0, 3);
 
+  const youtubeEmbedUrl =
+    tutorial.content_type === 'video'
+      ? getYouTubeEmbedUrl(tutorial.video_url)
+      : null;
+  const youtubeWatchUrl =
+    tutorial.content_type === 'video'
+      ? getYouTubeWatchUrl(tutorial.video_url)
+      : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff] overflow-x-hidden">
       <Header />
@@ -153,35 +158,37 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
             <div className="lg:col-span-2 space-y-6 min-w-0">
               {tutorial.content_type === 'video' ? (
                 <div className="bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-800">
-                  <div className="relative aspect-video w-full flex items-center justify-center bg-black">
-                    <img
-                      src={
-                        tutorial.id.includes('pch401')
-                          ? 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=1200&q=80'
-                          : tutorial.id.includes('pct401')
-                            ? 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80'
-                            : 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=1200&q=80'
-                      }
-                      alt={tutorial.title}
-                      className="w-full h-full object-cover opacity-60"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/30" />
-
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 sm:p-6 max-w-lg mx-auto z-10">
-                      <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#7C3AED] hover:bg-[#6B21A8] text-white flex items-center justify-center shadow-xl mb-2.5 sm:mb-4 transition-all hover:scale-110 cursor-pointer shrink-0">
-                        <Play className="w-6 h-6 sm:w-8 sm:h-8 ml-0.5 fill-current" />
+                  <div className="relative aspect-video w-full bg-black">
+                    {youtubeEmbedUrl ? (
+                      <iframe
+                        className="w-full h-full"
+                        src={youtubeEmbedUrl}
+                        title={tutorial.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-center p-6">
+                        <Video className="w-10 h-10 text-purple-300 mb-3" />
+                        <p className="text-white font-['Montserrat',sans-serif] font-bold text-sm sm:text-lg mb-2">
+                          {tutorial.title}
+                        </p>
+                        <p className="text-slate-300 text-xs mb-4">
+                          This tutorial link cannot be embedded directly.
+                        </p>
+                        {youtubeWatchUrl && (
+                          <a
+                            href={youtubeWatchUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6B21A8] text-white text-xs font-semibold transition-colors"
+                          >
+                            <span>Watch on YouTube</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                       </div>
-                      <p className="text-white font-['Montserrat',sans-serif] font-bold text-sm sm:text-xl drop-shadow-md line-clamp-2">
-                        {tutorial.title}
-                      </p>
-                      <span className="hidden sm:inline text-purple-200 text-xs mt-1">
-                        Click to start video stream with student-led annotations
-                      </span>
-                    </div>
-
-                    <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded bg-black/80 text-[11px] sm:text-xs font-mono font-bold text-white">
-                      {tutorial.duration || '45:00'}
-                    </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -265,6 +272,18 @@ export default async function IndividualTutorialPage({ params }: PageProps) {
                   Resource Quick Actions
                 </h3>
                 <div className="space-y-3">
+                  {youtubeWatchUrl && (
+                    <a
+                      href={youtubeWatchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 bg-[#7C3AED] hover:bg-[#6B21A8] text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl transition-colors shadow-xs"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Watch on YouTube</span>
+                    </a>
+                  )}
+
                   <Link
                     href={`/courses/${(tutorial.course_code || 'pch-401').toLowerCase().replace(/\s+/g, '-')}`}
                     className="w-full inline-flex items-center justify-center gap-2 bg-[#FAF5FF] hover:bg-[#F3E8FF] text-[#6B21A8] text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl transition-colors border border-[#E9D5FF]"

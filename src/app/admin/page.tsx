@@ -479,7 +479,7 @@ export default function AdminDashboardPage() {
       }
       if (
         tutorialType === 'video' &&
-        !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(
+        !/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(
           videoUrl.trim()
         )
       ) {

@@ -434,25 +434,21 @@ export async function POST(request: NextRequest) {
         level: body.level ? String(body.level) : undefined,
       });
 
-      const { data, error } = await supabaseAdmin
-        .from("tutorials")
-        .insert({
-          course_id: course.id,
-          title: String(body.title).trim(),
-          content_type: contentType,
-          video_url: contentType === "video" ? videoUrl : null,
-          written_content:
-            contentType === "text"
-              ? String(body.written_content || "").trim()
-              : null,
-          tutor_name: String(body.tutor_name || "PANS Academic Committee").trim(),
-          duration: String(
-            body.duration || (contentType === "video" ? "30:00" : "15 min read")
-          ).trim(),
-          views: 0,
-        })
-        .select("*")
-        .single();
+      const { data, error } = await insertWithSchemaFallback("tutorials", {
+        course_id: course.id,
+        title: String(body.title).trim(),
+        content_type: contentType,
+        video_url: contentType === "video" ? videoUrl : null,
+        written_content:
+          contentType === "text"
+            ? String(body.written_content || "").trim()
+            : null,
+        tutor_name: String(body.tutor_name || "PANS Academic Committee").trim(),
+        duration: String(
+          body.duration || (contentType === "video" ? "30:00" : "15 min read")
+        ).trim(),
+        views: 0,
+      });
 
       if (error || !data) {
         throw new Error(error?.message || "Failed to insert tutorial in Supabase.");

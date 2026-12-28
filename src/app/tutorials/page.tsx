@@ -6,6 +6,7 @@ import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import StitchSearchBar from '@/components/search/StitchSearchBar';
 import { fetchTutorials, DbTutorial } from '@/lib/tutorialsService';
+import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl, getYouTubeWatchUrl } from '@/lib/youtube';
 import { 
   Play, 
   Clock, 
@@ -15,11 +16,8 @@ import {
   BookOpen, 
   X, 
   FileText, 
-  Database, 
   Building, 
-  GraduationCap, 
-  Sparkles, 
-  Search,
+  ExternalLink,
   Filter,
   RotateCcw
 } from 'lucide-react';
@@ -209,15 +207,16 @@ export default function TutorialsPage() {
                     className="relative aspect-video w-full bg-slate-900 cursor-pointer overflow-hidden"
                   >
                     <img
-                      src={
+                      src={getYouTubeThumbnailUrl(
+                        item.video_url,
                         item.id.includes('pch401')
                           ? 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=800&q=80'
                           : item.id.includes('pct401')
                           ? 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'
                           : 'https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=800&q=80'
-                      }
+                      )}
                       alt={item.title}
-                      className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
@@ -319,38 +318,84 @@ export default function TutorialsPage() {
           )}
 
           {/* Video Modal Player */}
-          {activeVideo && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/80 backdrop-blur-sm">
-              <div className="relative w-full max-w-4xl bg-black rounded-2xl overflow-hidden shadow-2xl">
-                <div className="p-4 bg-slate-900 flex items-center justify-between gap-3 text-white">
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-sm sm:text-base truncate">{activeVideo.title}</h3>
-                    <p className="text-xs text-slate-400 truncate">{activeVideo.tutor_name}</p>
+          {activeVideo && (() => {
+            const embedUrl = getYouTubeEmbedUrl(activeVideo.video_url, { autoplay: true });
+            const watchUrl = getYouTubeWatchUrl(activeVideo.video_url);
+            return (
+              <div
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setActiveVideo(null);
+                }}
+                className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/80 backdrop-blur-sm"
+              >
+                <div className="relative w-full max-w-4xl bg-black rounded-2xl overflow-hidden shadow-2xl">
+                  <div className="p-4 bg-slate-900 flex items-center justify-between gap-3 text-white">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base truncate">{activeVideo.title}</h3>
+                      <p className="text-xs text-slate-400 truncate">{activeVideo.tutor_name}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {watchUrl && (
+                        <a
+                          href={watchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+                        >
+                          <span className="hidden sm:inline">YouTube</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button
+                        onClick={() => setActiveVideo(null)}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0"
+                        aria-label="Close video player"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setActiveVideo(null)}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0"
-                    aria-label="Close video player"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-                <div className="relative aspect-video w-full bg-black">
-                  <iframe
-                    className="w-full h-full"
-                    src="https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1"
-                    title={activeVideo.title}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+                  <div className="relative aspect-video w-full bg-black">
+                    {embedUrl ? (
+                      <iframe
+                        className="w-full h-full"
+                        src={embedUrl}
+                        title={activeVideo.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-white">
+                        <p className="text-sm font-semibold mb-3">
+                          Unable to embed this video link directly.
+                        </p>
+                        {watchUrl && (
+                          <a
+                            href={watchUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6B21A8] text-xs font-semibold text-white"
+                          >
+                            <span>Open on YouTube</span>
+                            <ExternalLink className="w-4 h-4" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Text Guide Modal Reader */}
           {activeGuide && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/70 backdrop-blur-sm">
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setActiveGuide(null);
+              }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-5 sm:p-6 bg-black/70 backdrop-blur-sm"
+            >
               <div className="relative w-full max-w-3xl bg-white rounded-2xl overflow-hidden shadow-2xl max-h-[85vh] flex flex-col">
                 <div className="p-4 sm:p-6 bg-[#03152D] text-white flex items-start justify-between gap-3">
                   <div className="min-w-0">

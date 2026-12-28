@@ -6,8 +6,10 @@ import Footer from '@/components/layout/Footer';
 import CourseDetailsClient from '@/components/courses/CourseDetailsClient';
 import { fetchCourseByCode } from '@/lib/coursesService';
 import { fetchPastQuestionsByCourse } from '@/lib/pastQuestionsService';
-import { tutorialsData } from '@/data/tutorialsData';
+import { fetchTutorials } from '@/lib/tutorialsService';
+import { getYouTubeThumbnailUrl } from '@/lib/youtube';
 import { coursesData } from '@/data/coursesData';
+import { TutorialVideo } from '@/types';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 
 /**
@@ -88,7 +90,27 @@ export default async function CourseDetailsPage({ params }: PageProps) {
   }
 
   const relatedPQs = await fetchPastQuestionsByCourse(course.code);
-  const relatedTutorials = tutorialsData.filter((t) => t.courseCode === course.code);
+  const { data: allTutorials } = await fetchTutorials();
+  const normalizedCourseKey = course.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  const relatedTutorials: TutorialVideo[] = allTutorials
+    .filter(
+      (t) =>
+        (t.course_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === normalizedCourseKey
+    )
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      courseCode: t.course_code || course.code,
+      level: course.level,
+      tutor: t.tutor_name || 'PANS Academic Committee',
+      tutorRole: t.department || course.department,
+      duration: t.duration || '30:00',
+      views: t.views || 0,
+      thumbnail: getYouTubeThumbnailUrl(t.video_url),
+      category: t.course_title || course.department,
+      notesAvailable: Boolean(t.written_content),
+    }));
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8f9ff]">

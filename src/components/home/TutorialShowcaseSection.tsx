@@ -3,18 +3,55 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { tutorialsData } from '@/data/tutorialsData';
+import { fetchTutorials } from '@/lib/tutorialsService';
+import { getYouTubeThumbnailUrl } from '@/lib/youtube';
+import { TutorialVideo } from '@/types';
 import { Play, Clock, Eye, ArrowRight, UserCheck } from 'lucide-react';
 
 export default function TutorialShowcaseSection() {
-  const tutorials = tutorialsData.slice(0, 3);
+  const [tutorials, setTutorials] = useState<TutorialVideo[]>(() => tutorialsData.slice(0, 3));
   const [hoveredTutorialId, setHoveredTutorialId] = useState<string | null>(null);
   const [activeScrollTutorialId, setActiveScrollTutorialId] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(false);
-  const cardsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const cardsRef = useRef<(HTMLAnchorElement | null)[]>([]);
+
+  // Load live video tutorials from Supabase (falls back to static tutorialsData if empty)
+  useEffect(() => {
+    let isCurrent = true;
+    async function loadLiveTutorials() {
+      try {
+        const res = await fetchTutorials({ contentType: 'video' });
+        if (isCurrent && res.fromDatabase && res.data.length > 0) {
+          const mapped: TutorialVideo[] = res.data.slice(0, 3).map((t) => ({
+            id: t.id,
+            title: t.title,
+            courseCode: t.course_code || 'COURSE',
+            level: '400',
+            tutor: t.tutor_name || 'PANS Academic Committee',
+            tutorRole: t.department || 'Faculty of Pharmacy',
+            duration: t.duration || '30:00',
+            views: t.views || 0,
+            thumbnail: getYouTubeThumbnailUrl(t.video_url),
+            category: t.course_title || t.department || 'Pharmacy Tutorial',
+            notesAvailable: Boolean(t.written_content),
+          }));
+          setTutorials(mapped);
+        }
+      } catch (err) {
+        console.warn('Failed to load live showcase tutorials:', err);
+      }
+    }
+    loadLiveTutorials();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (mobile) setHoveredTutorialId(null);
     };
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -95,8 +132,9 @@ export default function TutorialShowcaseSection() {
               : hoveredTutorialId === video.id;
 
             return (
-              <div
+              <Link
                 key={video.id}
+                href={`/tutorials/${video.id}`}
                 ref={(el) => {
                   cardsRef.current[index] = el;
                 }}
@@ -106,15 +144,14 @@ export default function TutorialShowcaseSection() {
                 onMouseLeave={() => {
                   if (!isMobile) setHoveredTutorialId(null);
                 }}
-                onTouchStart={() => setHoveredTutorialId(video.id)}
-                className={`bg-white border rounded-2xl overflow-hidden transition-all duration-500 ease-out flex flex-col justify-between group ${
+                className={`bg-white border rounded-2xl overflow-hidden transition-all duration-300 ease-out flex flex-col justify-between group ${
                   isMobile
                     ? isCardActive
                       ? 'border-[#7C3AED] shadow-2xl scale-[1.03] z-10 ring-2 ring-[#7C3AED]/30'
                       : 'border-purple-200/70 shadow-xs scale-[0.95] opacity-90'
                     : isCardActive
                     ? 'border-[#7C3AED] shadow-xl -translate-y-2 ring-2 ring-[#7C3AED]/20'
-                    : 'border-purple-200/70 shadow-sm hover:shadow-md hover:-translate-y-1'
+                    : 'border-purple-200/70 shadow-sm md:hover:shadow-md md:hover:-translate-y-1'
                 }`}
               >
                 {/* Thumbnail Container */}
@@ -175,7 +212,7 @@ export default function TutorialShowcaseSection() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
