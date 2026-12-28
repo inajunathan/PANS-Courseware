@@ -40,15 +40,15 @@ export default function Footer() {
           {/* Academic Levels Column */}
           <div>
             <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Curriculum Levels
+              Levels
             </h3>
             <ul className="space-y-2.5 text-sm text-slate-400">
-              <li><Link href="/courses?level=100" className="hover:text-[#C084FC] transition-colors">100L — Pre-Pharmacy</Link></li>
-              <li><Link href="/courses?level=200" className="hover:text-[#C084FC] transition-colors">200L — Basic Medical Sciences</Link></li>
-              <li><Link href="/courses?level=300" className="hover:text-[#C084FC] transition-colors">300L — Core Pharmaceutical Sciences I</Link></li>
-              <li><Link href="/courses?level=400" className="hover:text-[#C084FC] transition-colors">400L — Core Pharmaceutical Sciences II</Link></li>
-              <li><Link href="/courses?level=500" className="hover:text-[#C084FC] transition-colors">500L — Advanced Clinical Studies</Link></li>
-              <li><Link href="/courses?level=600" className="hover:text-[#C084FC] transition-colors">600L — Clinical Clerkship Year</Link></li>
+              <li><Link href="/courses?level=100" className="hover:text-[#C084FC] transition-colors">100 Level</Link></li>
+              <li><Link href="/courses?level=200" className="hover:text-[#C084FC] transition-colors">200 Level</Link></li>
+              <li><Link href="/courses?level=300" className="hover:text-[#C084FC] transition-colors">300 Level</Link></li>
+              <li><Link href="/courses?level=400" className="hover:text-[#C084FC] transition-colors">400 Level</Link></li>
+              <li><Link href="/courses?level=500" className="hover:text-[#C084FC] transition-colors">500 Level</Link></li>
+              <li><Link href="/courses?level=600" className="hover:text-[#C084FC] transition-colors">600 Level</Link></li>
             </ul>
           </div>
 

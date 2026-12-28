@@ -21,7 +21,6 @@ import {
   EyeOff,
   Database,
   FolderGit2,
-  Sparkles,
   X,
   RefreshCw,
 } from 'lucide-react';
@@ -739,10 +738,6 @@ export default function AdminDashboardPage() {
               {/* Top Header & System Health */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-200">
                 <div>
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F3E8FF] text-[#6B21A8] text-xs font-bold mb-2">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>One-Step Uploader • Supabase + GitHub Releases</span>
-                  </div>
                   <h1 className="font-['Montserrat',sans-serif] text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
                     Courseware Upload Studio
                   </h1>
