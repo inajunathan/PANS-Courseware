@@ -6,9 +6,9 @@ export default function Footer() {
   return (
     <footer className="w-full bg-[#03152D] text-white border-t border-slate-800 pt-16 pb-12">
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-slate-800/80">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-10 lg:gap-14 pb-12 border-b border-slate-800/80">
           {/* Institutional Brand Column */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="lg:max-w-sm space-y-4 shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#126F9A] flex items-center justify-center text-white shadow-md">
                 <GraduationCap className="w-6 h-6 text-[#32C5FF]" />
@@ -37,48 +37,51 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Academic Levels Column */}
-          <div>
-            <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Levels
-            </h3>
-            <ul className="space-y-2.5 text-sm text-slate-400">
-              <li><Link href="/courses?level=100" className="hover:text-[#C084FC] transition-colors">100 Level</Link></li>
-              <li><Link href="/courses?level=200" className="hover:text-[#C084FC] transition-colors">200 Level</Link></li>
-              <li><Link href="/courses?level=300" className="hover:text-[#C084FC] transition-colors">300 Level</Link></li>
-              <li><Link href="/courses?level=400" className="hover:text-[#C084FC] transition-colors">400 Level</Link></li>
-              <li><Link href="/courses?level=500" className="hover:text-[#C084FC] transition-colors">500 Level</Link></li>
-              <li><Link href="/courses?level=600" className="hover:text-[#C084FC] transition-colors">600 Level</Link></li>
-            </ul>
-          </div>
+          {/* Equally Spaced Navigation Columns */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-10 lg:flex-1 lg:max-w-2xl">
+            {/* Academic Levels Column */}
+            <div>
+              <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
+                Levels
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li><Link href="/courses?level=100" className="hover:text-[#C084FC] transition-colors">100 Level</Link></li>
+                <li><Link href="/courses?level=200" className="hover:text-[#C084FC] transition-colors">200 Level</Link></li>
+                <li><Link href="/courses?level=300" className="hover:text-[#C084FC] transition-colors">300 Level</Link></li>
+                <li><Link href="/courses?level=400" className="hover:text-[#C084FC] transition-colors">400 Level</Link></li>
+                <li><Link href="/courses?level=500" className="hover:text-[#C084FC] transition-colors">500 Level</Link></li>
+                <li><Link href="/courses?level=600" className="hover:text-[#C084FC] transition-colors">600 Level</Link></li>
+              </ul>
+            </div>
 
-          {/* Departments Column */}
-          <div>
-            <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Departments
-            </h3>
-            <ul className="space-y-2.5 text-sm text-slate-400">
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmaceutical Chemistry</Link></li>
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmaceutics & Tech</Link></li>
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacology & Tox</Link></li>
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacognosy & Herbal</Link></li>
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Clinical Pharmacy</Link></li>
-              <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Social & Administrative</Link></li>
-            </ul>
-          </div>
+            {/* Departments Column */}
+            <div>
+              <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
+                Departments
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmaceutical Chemistry</Link></li>
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmaceutics & Tech</Link></li>
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacology & Tox</Link></li>
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Pharmacognosy & Herbal</Link></li>
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Clinical Pharmacy</Link></li>
+                <li><Link href="/courses" className="hover:text-[#C084FC] transition-colors">Social & Administrative</Link></li>
+              </ul>
+            </div>
 
-          {/* Resources & Support */}
-          <div>
-            <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Archives & Tools
-            </h3>
-            <ul className="space-y-2.5 text-sm text-slate-400">
-              <li><Link href="/past-questions" className="hover:text-[#C084FC] transition-colors">Past Questions Vault</Link></li>
-              <li><Link href="/tutorials" className="hover:text-[#C084FC] transition-colors">Student Video Tutorials</Link></li>
-              <li><Link href="/viewer" className="hover:text-[#C084FC] transition-colors">PDF Reader & Viewer</Link></li>
-              <li><Link href="/courses?semester=First" className="hover:text-[#C084FC] transition-colors">First Semester PDF Files &amp; Slides</Link></li>
-              <li><Link href="/courses?semester=Second" className="hover:text-[#C084FC] transition-colors">Second Semester PDF Files &amp; Slides</Link></li>
-            </ul>
+            {/* Resources & Support */}
+            <div>
+              <h3 className="font-['Montserrat',sans-serif] text-sm font-semibold text-white uppercase tracking-wider mb-4">
+                Archives & Tools
+              </h3>
+              <ul className="space-y-2.5 text-sm text-slate-400">
+                <li><Link href="/past-questions" className="hover:text-[#C084FC] transition-colors">Past Questions Vault</Link></li>
+                <li><Link href="/tutorials" className="hover:text-[#C084FC] transition-colors">Student Video Tutorials</Link></li>
+                <li><Link href="/viewer" className="hover:text-[#C084FC] transition-colors">PDF Reader & Viewer</Link></li>
+                <li><Link href="/courses?semester=First" className="hover:text-[#C084FC] transition-colors">First Semester PDF Files &amp; Slides</Link></li>
+                <li><Link href="/courses?semester=Second" className="hover:text-[#C084FC] transition-colors">Second Semester PDF Files &amp; Slides</Link></li>
+              </ul>
+            </div>
           </div>
         </div>
 
