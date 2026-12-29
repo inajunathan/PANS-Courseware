@@ -23,7 +23,16 @@ import {
   FolderGit2,
   X,
   RefreshCw,
+  ArrowUp,
+  ArrowDown,
+  Images,
+  Plus,
 } from 'lucide-react';
+import {
+  isImageFile,
+  isPdfFile,
+  mergeFilesToPdf,
+} from '@/lib/mergeFilesToPdf';
 
 type UploadTab = 'slide' | 'past_question' | 'course' | 'tutorial';
 
@@ -224,10 +233,24 @@ export default function AdminDashboardPage() {
   const [tutorName, setTutorName] = useState('');
   const [duration, setDuration] = useState('30:00');
 
-  // Drag-and-drop PDF state
+  // Drag-and-drop PDF / multi-image state
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [filePreviews, setFilePreviews] = useState<(string | null)[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Maintain object URL previews for image thumbnails and revoke cleanly
+  useEffect(() => {
+    const urls = selectedFiles.map((f) =>
+      isImageFile(f) ? URL.createObjectURL(f) : null
+    );
+    setFilePreviews(urls);
+    return () => {
+      urls.forEach((u) => {
+        if (u) URL.revokeObjectURL(u);
+      });
+    };
+  }, [selectedFiles]);
 
   // Upload feedback state
   const [uploading, setUploading] = useState(false);
@@ -373,17 +396,64 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleFileChosen = (file: File | null) => {
+  const handleFilesChosen = (incoming: FileList | File[] | null, append = false) => {
     setUploadError('');
     setUploadSuccess(null);
-    if (!file) {
-      setSelectedFile(null);
+
+    if (!incoming || incoming.length === 0) {
+      if (!append) setSelectedFiles([]);
       return;
     }
-    setSelectedFile(file);
-    if (activeTab === 'slide' && !slideTitle.trim()) {
-      const base = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-      setSlideTitle(base);
+
+    const picked = Array.from(incoming);
+
+    if (activeTab === 'past_question') {
+      const valid = picked.filter((f) => isImageFile(f) || isPdfFile(f));
+      if (valid.length === 0) {
+        setUploadError(
+          'Past questions support PDF files and picture formats (JPEG, PNG, WEBP, GIF).'
+        );
+        return;
+      }
+      if (valid.length < picked.length) {
+        setUploadError(
+          'Some unsupported files were skipped. Past questions accept PDFs and images (JPEG, PNG, WEBP, GIF).'
+        );
+      }
+      setSelectedFiles((prev) => (append ? [...prev, ...valid] : valid));
+    } else {
+      const first = picked[0];
+      setSelectedFiles(first ? [first] : []);
+      if (first && activeTab === 'slide' && !slideTitle.trim()) {
+        const base = first.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        setSlideTitle(base);
+      }
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const moveSelectedFile = (index: number, direction: -1 | 1) => {
+    setSelectedFiles((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const removeSelectedFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const clearSelectedFiles = () => {
+    setSelectedFiles([]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -391,8 +461,11 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleFileChosen(file);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      const shouldAppend = activeTab === 'past_question' && selectedFiles.length > 0;
+      handleFilesChosen(files, shouldAppend);
+    }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -466,8 +539,12 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    if ((activeTab === 'slide' || activeTab === 'past_question') && !selectedFile) {
-      setUploadError('Please drag and drop (or select) a PDF file to upload.');
+    if ((activeTab === 'slide' || activeTab === 'past_question') && selectedFiles.length === 0) {
+      setUploadError(
+        activeTab === 'past_question'
+          ? 'Please drag and drop (or select) a PDF or one or more past question pictures.'
+          : 'Please drag and drop (or select) a file to upload.'
+      );
       return;
     }
 
@@ -498,12 +575,36 @@ export default function AdminDashboardPage() {
         assetName: string;
         fileSize: string;
       } | null = null;
+      let mergedPageCount: number | undefined;
 
-      // Step 1: Upload PDF directly to GitHub Releases
-      if (selectedFile && activeTab !== 'tutorial') {
+      // Step 1: Prepare file (auto-combine multiple images/PDFs on Past Question tab into one multi-page PDF)
+      if (selectedFiles.length > 0 && activeTab !== 'tutorial') {
+        let fileToUpload = selectedFiles[0];
+        const shouldBundleToPdf =
+          activeTab === 'past_question' &&
+          (selectedFiles.length > 1 || isImageFile(selectedFiles[0]));
+
+        if (shouldBundleToPdf) {
+          setUploadStepText(
+            selectedFiles.length > 1
+              ? `Combining ${selectedFiles.length} pages into a single PDF...`
+              : 'Converting image to PDF for the viewer...'
+          );
+          const merged = await mergeFilesToPdf({
+            files: selectedFiles,
+            outputFileName: `${activeCourseCode}-${academicYear}-${examType}`,
+            onProgress: (current, total) => {
+              setUploadStepText(`Processing page ${current} of ${total} into PDF...`);
+              setUploadProgress(5 + Math.round((current / total) * 20));
+            },
+          });
+          fileToUpload = merged.file;
+          mergedPageCount = merged.pageCount;
+        }
+
         setUploadStepText('Uploading PDF asset to GitHub Releases...');
         uploaded = await uploadPdfToGitHubReleases({
-          file: selectedFile,
+          file: fileToUpload,
           category:
             activeTab === 'past_question'
               ? 'past-questions'
@@ -517,7 +618,12 @@ export default function AdminDashboardPage() {
               : activeTab === 'past_question'
                 ? `${academicYear}-${examType}`
                 : courseTitle.trim(),
-          onProgress: (pct) => setUploadProgress(pct),
+          onProgress: (pct) => {
+            const mappedPct = shouldBundleToPdf
+              ? Math.min(95, 25 + Math.round(pct * 0.7))
+              : pct;
+            setUploadProgress(mappedPct);
+          },
         });
       }
 
@@ -557,6 +663,7 @@ export default function AdminDashboardPage() {
           examiners: examiners.trim() || 'Departmental Examination Board',
           has_verified_solutions: hasVerifiedSolutions,
           file_size: uploaded!.fileSize,
+          ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
         };
       } else if (activeTab === 'course') {
         payload = {
@@ -612,22 +719,24 @@ export default function AdminDashboardPage() {
           downloadUrl: uploaded?.browserDownloadUrl,
         });
         setSlideTitle('');
-        setSelectedFile(null);
+        clearSelectedFiles();
       } else if (activeTab === 'past_question') {
         setUploadSuccess({
-          message: `Uploaded ${activeCourseCode} (${academicYear}) Past Question to GitHub Releases and saved in Supabase!`,
+          message: mergedPageCount && selectedFiles.length > 1
+            ? `Combined ${selectedFiles.length} pages into 1 PDF (${mergedPageCount} pages) and uploaded ${activeCourseCode} (${academicYear}) Past Question!`
+            : `Uploaded ${activeCourseCode} (${academicYear}) Past Question to GitHub Releases and saved in Supabase!`,
           previewUrl: createdId ? `/past-questions/${createdId}` : '/past-questions',
           courseUrl: `/courses/${courseSlug}`,
           downloadUrl: uploaded?.browserDownloadUrl,
         });
-        setSelectedFile(null);
+        clearSelectedFiles();
       } else if (activeTab === 'course') {
         setUploadSuccess({
           message: `Saved course ${activeCourseCode} — ${courseTitle.trim()} in Supabase!`,
           courseUrl: `/courses/${courseSlug}`,
           downloadUrl: uploaded?.browserDownloadUrl,
         });
-        setSelectedFile(null);
+        clearSelectedFiles();
       } else {
         setUploadSuccess({
           message: `Published tutorial "${tutorialTitle.trim()}" in Supabase!`,
@@ -823,6 +932,7 @@ export default function AdminDashboardPage() {
                           type="button"
                           onClick={() => {
                             setActiveTab(tab.id);
+                            clearSelectedFiles();
                             setUploadError('');
                             setUploadSuccess(null);
                           }}
@@ -1149,12 +1259,25 @@ export default function AdminDashboardPage() {
                       </div>
                     )}
 
-                    {/* Step 3: Drag & Drop PDF Zone */}
+                    {/* Step 3: Drag & Drop File Zone (Multi-Photo Auto-PDF on Past Questions) */}
                     {activeTab !== 'tutorial' && (
-                      <div className="space-y-2">
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          3. Drag &amp; Drop File (PDF, PPTX, DOCX, JPEG/PNG) {activeTab === 'course' ? '(Optional Syllabus)' : ''}
-                        </label>
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            {activeTab === 'past_question'
+                              ? '3. Upload Past Question PDF or Multiple Pictures'
+                              : `3. Drag & Drop File (PDF, PPTX, DOCX, JPEG/PNG) ${activeTab === 'course' ? '(Optional Syllabus)' : ''}`}
+                          </label>
+                          {activeTab === 'past_question' && selectedFiles.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={clearSelectedFiles}
+                              className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
+                            >
+                              Clear all
+                            </button>
+                          )}
+                        </div>
 
                         <div
                           onDragOver={(e) => {
@@ -1163,11 +1286,17 @@ export default function AdminDashboardPage() {
                           }}
                           onDragLeave={() => setIsDragging(false)}
                           onDrop={handleDrop}
-                          onClick={() => fileInputRef.current?.click()}
-                          className={`relative rounded-2xl border-2 border-dashed p-7 text-center transition-all cursor-pointer ${
+                          onClick={() => {
+                            if (selectedFiles.length === 0) {
+                              fileInputRef.current?.click();
+                            }
+                          }}
+                          className={`relative rounded-2xl border-2 border-dashed p-5 sm:p-7 text-center transition-all ${
+                            selectedFiles.length === 0 ? 'cursor-pointer' : ''
+                          } ${
                             isDragging
                               ? 'border-[#7C3AED] bg-[#FAF5FF] scale-[1.01]'
-                              : selectedFile
+                              : selectedFiles.length > 0
                                 ? 'border-emerald-300 bg-emerald-50/40'
                                 : 'border-slate-300 hover:border-[#7C3AED] hover:bg-[#FAF5FF]/50'
                           }`}
@@ -1175,49 +1304,163 @@ export default function AdminDashboardPage() {
                           <input
                             ref={fileInputRef}
                             type="file"
-                            accept=".pdf,.pptx,.pptm,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif"
-                            onChange={(e) => handleFileChosen(e.target.files?.[0] || null)}
+                            multiple={activeTab === 'past_question'}
+                            accept={
+                              activeTab === 'past_question'
+                                ? '.pdf,.png,.jpg,.jpeg,.webp,.gif'
+                                : '.pdf,.pptx,.pptm,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif'
+                            }
+                            onChange={(e) => {
+                              const shouldAppend =
+                                activeTab === 'past_question' && selectedFiles.length > 0;
+                              handleFilesChosen(e.target.files, shouldAppend);
+                            }}
                             className="hidden"
                           />
 
-                          {selectedFile ? (
-                            <div className="flex items-center justify-between gap-3 text-left bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                                  <FileText className="w-5 h-5" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="text-sm font-bold text-[#0F172A] truncate">
-                                    {selectedFile.name}
-                                  </p>
-                                  <p className="text-xs text-slate-500">
-                                    {formatFileSize(selectedFile.size)} • Ready to upload to GitHub Releases
-                                  </p>
-                                </div>
+                          {selectedFiles.length > 0 ? (
+                            <div className="space-y-3 text-left">
+                              {activeTab === 'past_question' &&
+                                (selectedFiles.length > 1 || isImageFile(selectedFiles[0])) && (
+                                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F3E8FF] border border-[#E9D5FF] text-xs font-semibold text-[#6B21A8]">
+                                    <span className="flex items-center gap-1.5">
+                                      <Images className="w-4 h-4 shrink-0" />
+                                      <span>
+                                        {selectedFiles.length > 1
+                                          ? `${selectedFiles.length} pages selected — will auto-merge into 1 PDF in this order`
+                                          : '1 picture selected — will auto-convert to PDF for students'}
+                                      </span>
+                                    </span>
+                                  </div>
+                                )}
+
+                              <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                                {selectedFiles.map((file, idx) => {
+                                  const previewUrl = filePreviews[idx];
+                                  return (
+                                    <div
+                                      key={`${file.name}-${file.size}-${idx}`}
+                                      className="flex items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-xl border border-emerald-200 shadow-2xs"
+                                    >
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        {activeTab === 'past_question' && selectedFiles.length > 1 && (
+                                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-600 shrink-0">
+                                            P{idx + 1}
+                                          </span>
+                                        )}
+                                        {previewUrl ? (
+                                          <img
+                                            src={previewUrl}
+                                            alt={file.name}
+                                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                          />
+                                        ) : (
+                                          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                            <FileText className="w-5 h-5" />
+                                          </div>
+                                        )}
+                                        <div className="min-w-0">
+                                          <p className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
+                                            {file.name}
+                                          </p>
+                                          <p className="text-[11px] sm:text-xs text-slate-500">
+                                            {formatFileSize(file.size)}
+                                            {activeTab !== 'past_question'
+                                              ? ' • Ready to upload to GitHub Releases'
+                                              : ''}
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {activeTab === 'past_question' && selectedFiles.length > 1 && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                moveSelectedFile(idx, -1);
+                                              }}
+                                              disabled={idx === 0}
+                                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#6B21A8] hover:bg-[#F3E8FF] disabled:opacity-30 transition-colors cursor-pointer"
+                                              title="Move page up"
+                                              aria-label="Move page up"
+                                            >
+                                              <ArrowUp className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                moveSelectedFile(idx, 1);
+                                              }}
+                                              disabled={idx === selectedFiles.length - 1}
+                                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#6B21A8] hover:bg-[#F3E8FF] disabled:opacity-30 transition-colors cursor-pointer"
+                                              title="Move page down"
+                                              aria-label="Move page down"
+                                            >
+                                              <ArrowDown className="w-3.5 h-3.5" />
+                                            </button>
+                                          </>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            removeSelectedFile(idx);
+                                          }}
+                                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                          title="Remove file"
+                                          aria-label="Remove file"
+                                        >
+                                          <X className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleFileChosen(null);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                title="Remove file"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
+
+                              {activeTab === 'past_question' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    fileInputRef.current?.click();
+                                  }}
+                                  className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF5FF] border border-dashed border-[#C084FC] text-xs font-bold text-[#6B21A8] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Add More Pages / Pictures</span>
+                                </button>
+                              )}
                             </div>
                           ) : (
                             <div className="space-y-2">
                               <div className="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#7C3AED] flex items-center justify-center mx-auto">
-                                <UploadCloud className="w-6 h-6" />
+                                {activeTab === 'past_question' ? (
+                                  <Images className="w-6 h-6" />
+                                ) : (
+                                  <UploadCloud className="w-6 h-6" />
+                                )}
                               </div>
                               <p className="text-sm font-semibold text-[#0F172A]">
-                                Drag &amp; drop your file here, or{' '}
-                                <span className="text-[#7C3AED] underline">browse files</span>
+                                {activeTab === 'past_question' ? (
+                                  <>
+                                    Drop a PDF or select <strong>multiple pictures</strong>, or{' '}
+                                    <span className="text-[#7C3AED] underline">browse files</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    Drag &amp; drop your file here, or{' '}
+                                    <span className="text-[#7C3AED] underline">browse files</span>
+                                  </>
+                                )}
                               </p>
                               <p className="text-xs text-slate-500">
-                                Supports PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG &amp; WEBP — uploads to GitHub Releases and saves in Supabase
+                                {activeTab === 'past_question'
+                                  ? 'Select all photos of a past question at once (JPEG, PNG, WEBP) or a PDF — multiple photos automatically combine into 1 multi-page PDF'
+                                  : 'Supports PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG & WEBP — uploads to GitHub Releases and saves in Supabase'}
                               </p>
                             </div>
                           )}
