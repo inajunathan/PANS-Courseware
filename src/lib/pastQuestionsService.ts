@@ -140,7 +140,11 @@ export function normalizeDbPastQuestion(row: any): DbPastQuestion {
     has_verified_solutions: row.has_verified_solutions ?? true,
     total_pages: row.total_pages || row.totalPages || 8,
     file_size: row.file_size || row.fileSize || "2.4 MB",
-    examiners: row.examiners || "Departmental Examination Board",
+    examiners:
+      row.examiners &&
+      String(row.examiners).trim().toLowerCase() !== "departmental examination board"
+        ? String(row.examiners).trim()
+        : "",
     download_count: row.download_count || row.downloadCount || 0,
     created_at: row.created_at || new Date().toISOString(),
   };

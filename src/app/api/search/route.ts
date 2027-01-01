@@ -138,7 +138,12 @@ export async function GET(request: NextRequest) {
             title: `${code} ${pq.exam_type || "Examination Paper"}`,
             code,
             subtitle: `${title} • ${pq.academic_year || ""}`,
-            description: `Official past examination paper by ${pq.examiners || "Departmental Examination Board"}.`,
+            description:
+              pq.examiners &&
+              String(pq.examiners).trim().toLowerCase() !==
+                "departmental examination board"
+                ? `Past examination paper • ${pq.examiners}.`
+                : `Past examination paper (${pq.academic_year || ""}).`,
             level: lvl,
             semester: pq.semester || "First",
             department: pq.department || pq.courses?.department || inferDepartment(code),

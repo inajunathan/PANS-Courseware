@@ -316,7 +316,11 @@ export default function CourseDetailsClient({
                 const sessionStr = pq.session || pq.academic_year || '2024/2025';
                 const examTypeStr = pq.examType || pq.exam_type || 'Examination Paper';
                 const titleStr = pq.courseTitle || pq.course_title || currentCourse.title;
-                const examinersStr = pq.examiners || 'Departmental Examination Board';
+                const rawExaminers = String(pq.examiners || '').trim();
+                const examinersStr =
+                  rawExaminers && rawExaminers.toLowerCase() !== 'departmental examination board'
+                    ? rawExaminers
+                    : '';
                 const sizeStr = pq.fileSize || pq.file_size || '2.4 MB';
                 const pdfStorageUrl = pq.pdf_storage_url || '/sample-past-question.pdf';
 
@@ -337,7 +341,7 @@ export default function CourseDetailsClient({
                         {titleStr}
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Examiners: {examinersStr} • {sizeStr}
+                        {examinersStr ? `Examiners: ${examinersStr} • ${sizeStr}` : sizeStr}
                       </p>
                     </div>
 

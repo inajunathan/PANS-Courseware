@@ -373,7 +373,7 @@ export async function POST(request: NextRequest) {
           exam_type: String(body.exam_type || "First Semester Examination"),
           has_verified_solutions: body.has_verified_solutions ?? true,
           file_size: String(body.file_size || "2.4 MB"),
-          examiners: String(body.examiners || "Departmental Examination Board"),
+          ...(body.examiners ? { examiners: String(body.examiners).trim() } : { examiners: "" }),
           ...(typeof body.total_pages === "number" && body.total_pages > 0
             ? { total_pages: body.total_pages }
             : {}),
@@ -403,7 +403,7 @@ export async function POST(request: NextRequest) {
           exam_type: String(body.exam_type || "Compiled Past Questions"),
           has_verified_solutions: body.has_verified_solutions ?? true,
           file_size: String(body.file_size || "2.4 MB"),
-          examiners: String(body.examiners || "Departmental Examination Board"),
+          ...(body.examiners ? { examiners: String(body.examiners).trim() } : { examiners: "" }),
           ...(typeof body.total_pages === "number" && body.total_pages > 0
             ? { total_pages: body.total_pages }
             : {}),

@@ -220,7 +220,6 @@ export default function AdminDashboardPage() {
   // Academic session (shared by slides & past questions)
   const [academicYear, setAcademicYear] = useState('2025/2026');
   const [examType, setExamType] = useState(EXAM_TYPES[0]);
-  const [examiners, setExaminers] = useState('Departmental Examination Board');
   const [hasVerifiedSolutions, setHasVerifiedSolutions] = useState(true);
   // Optional compiled-PDF mode for Past Questions (skip specific course details)
   const [skipPqCourseDetails, setSkipPqCourseDetails] = useState(false);
@@ -704,7 +703,6 @@ export default function AdminDashboardPage() {
               pdf_storage_url: uploaded!.browserDownloadUrl,
               exam_type:
                 examType === EXAM_TYPES[0] ? 'Compiled Past Questions' : examType,
-              examiners: examiners.trim() || 'Departmental Examination Board',
               has_verified_solutions: hasVerifiedSolutions,
               file_size: uploaded!.fileSize,
               ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
@@ -722,7 +720,6 @@ export default function AdminDashboardPage() {
               file_url: uploaded!.browserDownloadUrl,
               pdf_storage_url: uploaded!.browserDownloadUrl,
               exam_type: examType,
-              examiners: examiners.trim() || 'Departmental Examination Board',
               has_verified_solutions: hasVerifiedSolutions,
               file_size: uploaded!.fileSize,
               ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
@@ -1298,24 +1295,15 @@ export default function AdminDashboardPage() {
                             ))}
                           </select>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
                           <input
-                            type="text"
-                            value={examiners}
-                            onChange={(e) => setExaminers(e.target.value)}
-                            placeholder="Examiners / Department"
-                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            type="checkbox"
+                            checked={hasVerifiedSolutions}
+                            onChange={(e) => setHasVerifiedSolutions(e.target.checked)}
+                            className="w-4 h-4 accent-[#7C3AED] rounded"
                           />
-                          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={hasVerifiedSolutions}
-                              onChange={(e) => setHasVerifiedSolutions(e.target.checked)}
-                              className="w-4 h-4 accent-[#7C3AED] rounded"
-                            />
-                            <span>Verified Solutions</span>
-                          </label>
-                        </div>
+                          <span>Verified Solutions</span>
+                        </label>
                       </div>
                     )}
 
