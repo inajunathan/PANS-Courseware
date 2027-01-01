@@ -215,7 +215,9 @@ export default function AdminDashboardPage() {
   const [department, setDepartment] = useState('Department of Pharmaceutical Chemistry');
 
   // Slide fields
+  const [slideUploadMode, setSlideUploadMode] = useState<'single' | 'bulk'>('single');
   const [slideTitle, setSlideTitle] = useState('');
+  const [slideBatchTitles, setSlideBatchTitles] = useState<string[]>([]);
 
   // Academic session (shared by slides & past questions)
   const [academicYear, setAcademicYear] = useState('2025/2026');
@@ -402,12 +404,43 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const cleanTitleFromFilename = (filename: string) =>
+    filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || filename;
+
+  const switchSlideMode = (mode: 'single' | 'bulk') => {
+    setSlideUploadMode(mode);
+    setUploadError('');
+    setUploadSuccess(null);
+    if (mode === 'single') {
+      if (selectedFiles.length > 0) {
+        const firstFile = selectedFiles[0];
+        const firstTitle = slideBatchTitles[0] || slideTitle || cleanTitleFromFilename(firstFile.name);
+        setSelectedFiles([firstFile]);
+        setSlideBatchTitles([firstTitle]);
+        if (!slideTitle.trim()) setSlideTitle(firstTitle);
+      }
+    } else {
+      if (selectedFiles.length > 0) {
+        setSlideBatchTitles(
+          selectedFiles.map((f, idx) =>
+            idx === 0 && slideTitle.trim()
+              ? slideTitle.trim()
+              : slideBatchTitles[idx] || cleanTitleFromFilename(f.name)
+          )
+        );
+      }
+    }
+  };
+
   const handleFilesChosen = (incoming: FileList | File[] | null, append = false) => {
     setUploadError('');
     setUploadSuccess(null);
 
     if (!incoming || incoming.length === 0) {
-      if (!append) setSelectedFiles([]);
+      if (!append) {
+        setSelectedFiles([]);
+        setSlideBatchTitles([]);
+      }
       return;
     }
 
@@ -428,21 +461,47 @@ export default function AdminDashboardPage() {
       }
       setSelectedFiles((prev) => (append ? [...prev, ...valid] : valid));
       if (skipPqCourseDetails && !pqPaperTitle.trim() && valid[0]) {
-        const base = valid[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        const base = cleanTitleFromFilename(valid[0].name);
         if (base) setPqPaperTitle(base);
+      }
+    } else if (activeTab === 'slide') {
+      const useBulk = slideUploadMode === 'bulk' || picked.length > 1 || append;
+      if (useBulk) {
+        if (slideUploadMode !== 'bulk') {
+          setSlideUploadMode('bulk');
+        }
+        const incomingTitles = picked.map((f) => cleanTitleFromFilename(f.name));
+        setSelectedFiles((prev) => (append ? [...prev, ...picked] : picked));
+        setSlideBatchTitles((prev) =>
+          append ? [...prev, ...incomingTitles] : incomingTitles
+        );
+      } else {
+        const first = picked[0];
+        setSelectedFiles(first ? [first] : []);
+        if (first) {
+          const base = cleanTitleFromFilename(first.name);
+          setSlideBatchTitles([base]);
+          if (!slideTitle.trim()) {
+            setSlideTitle(base);
+          }
+        }
       }
     } else {
       const first = picked[0];
       setSelectedFiles(first ? [first] : []);
-      if (first && activeTab === 'slide' && !slideTitle.trim()) {
-        const base = first.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        setSlideTitle(base);
-      }
     }
 
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  const updateSlideBatchTitle = (index: number, value: string) => {
+    setSlideBatchTitles((prev) => {
+      const next = [...prev];
+      next[index] = value;
+      return next;
+    });
   };
 
   const moveSelectedFile = (index: number, direction: -1 | 1) => {
@@ -454,14 +513,28 @@ export default function AdminDashboardPage() {
       next.splice(target, 0, moved);
       return next;
     });
+    if (activeTab === 'slide') {
+      setSlideBatchTitles((prev) => {
+        const target = index + direction;
+        if (target < 0 || target >= prev.length) return prev;
+        const next = [...prev];
+        const [moved] = next.splice(index, 1);
+        next.splice(target, 0, moved);
+        return next;
+      });
+    }
   };
 
   const removeSelectedFile = (index: number) => {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+    if (activeTab === 'slide') {
+      setSlideBatchTitles((prev) => prev.filter((_, i) => i !== index));
+    }
   };
 
   const clearSelectedFiles = () => {
     setSelectedFiles([]);
+    setSlideBatchTitles([]);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -473,7 +546,10 @@ export default function AdminDashboardPage() {
     setIsDragging(false);
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
-      const shouldAppend = activeTab === 'past_question' && selectedFiles.length > 0;
+      const shouldAppend =
+        (activeTab === 'past_question' ||
+          (activeTab === 'slide' && slideUploadMode === 'bulk')) &&
+        selectedFiles.length > 0;
       handleFilesChosen(files, shouldAppend);
     }
   };
@@ -547,7 +623,10 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    if (activeTab === 'slide' && !slideTitle.trim()) {
+    const isBulkSlideUpload =
+      activeTab === 'slide' && (slideUploadMode === 'bulk' || selectedFiles.length > 1);
+
+    if (activeTab === 'slide' && !isBulkSlideUpload && !slideTitle.trim()) {
       setUploadError('Please enter a title for this lecture slide or PDF.');
       return;
     }
@@ -556,7 +635,9 @@ export default function AdminDashboardPage() {
       setUploadError(
         activeTab === 'past_question'
           ? 'Please drag and drop (or select) a PDF or one or more past question pictures.'
-          : 'Please drag and drop (or select) a file to upload.'
+          : isBulkSlideUpload
+            ? 'Please drag and drop (or select) one or more slides/PDFs to upload.'
+            : 'Please drag and drop (or select) a file to upload.'
       );
       return;
     }
@@ -583,6 +664,115 @@ export default function AdminDashboardPage() {
     setUploadProgress(5);
 
     try {
+      // Dedicated Bulk Slide Upload Path (uploads multiple slides/PDFs for the same course in one go)
+      if (isBulkSlideUpload) {
+        const total = selectedFiles.length;
+        const effectiveAcademicYear = academicYear.trim() || '2025/2026';
+        const effectiveCourseTitle = courseTitle.trim() || activeCourseCode;
+        const courseSlug = activeCourseCode.toLowerCase().replace(/\s+/g, '-');
+
+        let succeededCount = 0;
+        let lastCreatedId: string | undefined;
+        let lastDownloadUrl: string | undefined;
+        const failedFiles: File[] = [];
+        const failedTitles: string[] = [];
+        const failureReasons: string[] = [];
+
+        for (let i = 0; i < total; i++) {
+          const file = selectedFiles[i];
+          const itemTitle = (
+            slideBatchTitles[i] || cleanTitleFromFilename(file.name)
+          ).trim();
+
+          try {
+            setUploadStepText(
+              `Uploading ${i + 1} of ${total}: "${itemTitle}" to GitHub Releases...`
+            );
+            const itemUploaded = await uploadPdfToGitHubReleases({
+              file,
+              category: 'slides',
+              courseCode: activeCourseCode,
+              title: itemTitle,
+              onProgress: (pct) => {
+                const overall = Math.min(
+                  99,
+                  Math.round(((i + pct / 100) / total) * 100)
+                );
+                setUploadProgress(overall);
+              },
+            });
+
+            setUploadStepText(
+              `Saving ${i + 1} of ${total}: "${itemTitle}" in Supabase...`
+            );
+            const saveRes = await fetch('/api/admin/records', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                recordType: 'slide',
+                course_code: activeCourseCode,
+                course_title: effectiveCourseTitle,
+                department,
+                level,
+                semester,
+                title: itemTitle,
+                academic_session: effectiveAcademicYear,
+                file_url: itemUploaded.browserDownloadUrl,
+                pdf_url: itemUploaded.browserDownloadUrl,
+                file_size: itemUploaded.fileSize,
+                is_verified: true,
+              }),
+            });
+
+            const saveJson = await saveRes.json();
+            if (!saveRes.ok) {
+              throw new Error(saveJson.error || 'Failed to save slide in Supabase.');
+            }
+
+            succeededCount += 1;
+            lastCreatedId = saveJson?.result?.id || lastCreatedId;
+            lastDownloadUrl = itemUploaded.browserDownloadUrl;
+          } catch (itemErr: any) {
+            failedFiles.push(file);
+            failedTitles.push(itemTitle);
+            failureReasons.push(
+              `${file.name}: ${itemErr?.message || 'Upload failed'}`
+            );
+          }
+        }
+
+        await loadRecords();
+        setUploadProgress(100);
+
+        if (failedFiles.length === 0) {
+          setUploadSuccess({
+            message: `Uploaded all ${succeededCount} slide${succeededCount === 1 ? '' : 's'} to ${activeCourseCode} (${effectiveCourseTitle})!`,
+            previewUrl:
+              succeededCount === 1 && lastCreatedId
+                ? `/viewer/${lastCreatedId}`
+                : undefined,
+            courseUrl: `/courses/${courseSlug}`,
+            downloadUrl: succeededCount === 1 ? lastDownloadUrl : undefined,
+          });
+          setSlideTitle('');
+          clearSelectedFiles();
+        } else {
+          // Keep only the failed items in queue so user can retry without re-uploading succeeded ones
+          setSelectedFiles(failedFiles);
+          setSlideBatchTitles(failedTitles);
+          if (succeededCount > 0) {
+            setUploadSuccess({
+              message: `Uploaded ${succeededCount} of ${total} slides to ${activeCourseCode}. ${failedFiles.length} file${failedFiles.length === 1 ? '' : 's'} remained in the queue to retry.`,
+              courseUrl: `/courses/${courseSlug}`,
+            });
+          }
+          setUploadError(
+            `Failed to upload ${failedFiles.length} file${failedFiles.length === 1 ? '' : 's'}: ${failureReasons.join(' | ')}`
+          );
+        }
+        return;
+      }
+
       let uploaded: {
         browserDownloadUrl: string;
         assetName: string;
@@ -1237,27 +1427,74 @@ export default function AdminDashboardPage() {
                     {/* Step 2: Type-Specific Fields */}
                     {activeTab === 'slide' && (
                       <div className="space-y-3">
-                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          2. Slide / Lecture Details
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-                          <input
-                            type="text"
-                            value={slideTitle}
-                            onChange={(e) => setSlideTitle(e.target.value)}
-                            placeholder="Slide title (e.g. Lecture 3: Beta-Lactam Antibiotics SAR)"
-                            required
-                            className="sm:col-span-3 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
-                          />
-                          <input
-                            type="text"
-                            value={academicYear}
-                            onChange={(e) => setAcademicYear(e.target.value)}
-                            placeholder="Session (e.g. 2025/2026)"
-                            title="Academic Session"
-                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
-                          />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            2. Slide / Lecture Details
+                          </label>
+                          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => switchSlideMode('single')}
+                              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                slideUploadMode === 'single'
+                                  ? 'bg-white text-[#6B21A8] shadow-2xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Single File
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => switchSlideMode('bulk')}
+                              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                slideUploadMode === 'bulk'
+                                  ? 'bg-[#7C3AED] text-white shadow-2xs'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Bulk Upload (All Slides)
+                            </button>
+                          </div>
                         </div>
+
+                        {slideUploadMode === 'single' ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                            <input
+                              type="text"
+                              value={slideTitle}
+                              onChange={(e) => setSlideTitle(e.target.value)}
+                              placeholder="Slide title (e.g. Lecture 3: Beta-Lactam Antibiotics SAR)"
+                              required
+                              className="sm:col-span-3 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                            />
+                            <input
+                              type="text"
+                              value={academicYear}
+                              onChange={(e) => setAcademicYear(e.target.value)}
+                              placeholder="Session (e.g. 2025/2026)"
+                              title="Academic Session"
+                              className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            />
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF5FF] border border-[#E9D5FF] text-xs text-[#6B21A8]">
+                              <strong>Bulk Mode:</strong> Drop all slides/PDFs for{' '}
+                              <span className="font-bold">
+                                {(useCustomCourse ? customCourseCode : selectedCourseCode) || 'this course'}
+                              </span>{' '}
+                              below. Course title, level, semester, department &amp; session are applied automatically to every file, and each slide title is auto-filled from its filename.
+                            </div>
+                            <input
+                              type="text"
+                              value={academicYear}
+                              onChange={(e) => setAcademicYear(e.target.value)}
+                              placeholder="Academic Session for all files (e.g. 2025/2026)"
+                              title="Academic Session"
+                              className="w-full sm:max-w-xs px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1404,24 +1641,28 @@ export default function AdminDashboardPage() {
                       </div>
                     )}
 
-                    {/* Step 3: Drag & Drop File Zone (Multi-Photo Auto-PDF on Past Questions) */}
+                    {/* Step 3: Drag & Drop File Zone (Multi-Photo Auto-PDF on Past Questions / Bulk Slides) */}
                     {activeTab !== 'tutorial' && (
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                             {activeTab === 'past_question'
                               ? '3. Upload Past Question PDF or Multiple Pictures'
-                              : `3. Drag & Drop File (PDF, PPTX, DOCX, JPEG/PNG) ${activeTab === 'course' ? '(Optional Syllabus)' : ''}`}
+                              : activeTab === 'slide' && slideUploadMode === 'bulk'
+                                ? '3. Upload Multiple Slides / PDFs at Once'
+                                : `3. Drag & Drop File (PDF, PPTX, DOCX, JPEG/PNG) ${activeTab === 'course' ? '(Optional Syllabus)' : ''}`}
                           </label>
-                          {activeTab === 'past_question' && selectedFiles.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={clearSelectedFiles}
-                              className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
-                            >
-                              Clear all
-                            </button>
-                          )}
+                          {(activeTab === 'past_question' ||
+                            (activeTab === 'slide' && slideUploadMode === 'bulk')) &&
+                            selectedFiles.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={clearSelectedFiles}
+                                className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
+                              >
+                                Clear all
+                              </button>
+                            )}
                         </div>
 
                         <div
@@ -1449,7 +1690,10 @@ export default function AdminDashboardPage() {
                           <input
                             ref={fileInputRef}
                             type="file"
-                            multiple={activeTab === 'past_question'}
+                            multiple={
+                              activeTab === 'past_question' ||
+                              (activeTab === 'slide' && slideUploadMode === 'bulk')
+                            }
                             accept={
                               activeTab === 'past_question'
                                 ? '.pdf,.png,.jpg,.jpeg,.webp,.gif'
@@ -1457,7 +1701,9 @@ export default function AdminDashboardPage() {
                             }
                             onChange={(e) => {
                               const shouldAppend =
-                                activeTab === 'past_question' && selectedFiles.length > 0;
+                                (activeTab === 'past_question' ||
+                                  (activeTab === 'slide' && slideUploadMode === 'bulk')) &&
+                                selectedFiles.length > 0;
                               handleFilesChosen(e.target.files, shouldAppend);
                             }}
                             className="hidden"
@@ -1479,18 +1725,33 @@ export default function AdminDashboardPage() {
                                   </div>
                                 )}
 
-                              <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                              {activeTab === 'slide' && slideUploadMode === 'bulk' && (
+                                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F3E8FF] border border-[#E9D5FF] text-xs font-semibold text-[#6B21A8]">
+                                  <span>
+                                    {selectedFiles.length} slide{selectedFiles.length === 1 ? '' : 's'} queued for{' '}
+                                    <strong>
+                                      {(useCustomCourse ? customCourseCode : selectedCourseCode) || 'this course'}
+                                    </strong>{' '}
+                                    — edit any title below if needed
+                                  </span>
+                                </div>
+                              )}
+
+                              <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
                                 {selectedFiles.map((file, idx) => {
                                   const previewUrl = filePreviews[idx];
+                                  const isBulkSlideItem =
+                                    activeTab === 'slide' && slideUploadMode === 'bulk';
                                   return (
                                     <div
                                       key={`${file.name}-${file.size}-${idx}`}
                                       className="flex items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-xl border border-emerald-200 shadow-2xs"
                                     >
-                                      <div className="flex items-center gap-3 min-w-0">
-                                        {activeTab === 'past_question' && selectedFiles.length > 1 && (
+                                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                                        {((activeTab === 'past_question' && selectedFiles.length > 1) ||
+                                          isBulkSlideItem) && (
                                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-600 shrink-0">
-                                            P{idx + 1}
+                                            {activeTab === 'past_question' ? `P${idx + 1}` : `#${idx + 1}`}
                                           </span>
                                         )}
                                         {previewUrl ? (
@@ -1504,21 +1765,42 @@ export default function AdminDashboardPage() {
                                             <FileText className="w-5 h-5" />
                                           </div>
                                         )}
-                                        <div className="min-w-0">
-                                          <p className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
-                                            {file.name}
-                                          </p>
-                                          <p className="text-[11px] sm:text-xs text-slate-500">
-                                            {formatFileSize(file.size)}
-                                            {activeTab !== 'past_question'
-                                              ? ' • Ready to upload to GitHub Releases'
-                                              : ''}
-                                          </p>
+                                        <div className="min-w-0 flex-1">
+                                          {isBulkSlideItem ? (
+                                            <div className="space-y-1">
+                                              <input
+                                                type="text"
+                                                value={slideBatchTitles[idx] ?? ''}
+                                                onClick={(e) => e.stopPropagation()}
+                                                onChange={(e) =>
+                                                  updateSlideBatchTitle(idx, e.target.value)
+                                                }
+                                                placeholder="Slide title"
+                                                className="w-full px-2.5 py-1 rounded-lg border border-slate-200 text-xs sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                                              />
+                                              <p className="text-[11px] text-slate-500 truncate">
+                                                {file.name} • {formatFileSize(file.size)}
+                                              </p>
+                                            </div>
+                                          ) : (
+                                            <>
+                                              <p className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
+                                                {file.name}
+                                              </p>
+                                              <p className="text-[11px] sm:text-xs text-slate-500">
+                                                {formatFileSize(file.size)}
+                                                {activeTab !== 'past_question'
+                                                  ? ' • Ready to upload to GitHub Releases'
+                                                  : ''}
+                                              </p>
+                                            </>
+                                          )}
                                         </div>
                                       </div>
 
                                       <div className="flex items-center gap-1 shrink-0">
-                                        {activeTab === 'past_question' && selectedFiles.length > 1 && (
+                                        {((activeTab === 'past_question' && selectedFiles.length > 1) ||
+                                          (isBulkSlideItem && selectedFiles.length > 1)) && (
                                           <>
                                             <button
                                               type="button"
@@ -1528,8 +1810,8 @@ export default function AdminDashboardPage() {
                                               }}
                                               disabled={idx === 0}
                                               className="p-1.5 rounded-lg text-slate-500 hover:text-[#6B21A8] hover:bg-[#F3E8FF] disabled:opacity-30 transition-colors cursor-pointer"
-                                              title="Move page up"
-                                              aria-label="Move page up"
+                                              title="Move up"
+                                              aria-label="Move up"
                                             >
                                               <ArrowUp className="w-3.5 h-3.5" />
                                             </button>
@@ -1541,8 +1823,8 @@ export default function AdminDashboardPage() {
                                               }}
                                               disabled={idx === selectedFiles.length - 1}
                                               className="p-1.5 rounded-lg text-slate-500 hover:text-[#6B21A8] hover:bg-[#F3E8FF] disabled:opacity-30 transition-colors cursor-pointer"
-                                              title="Move page down"
-                                              aria-label="Move page down"
+                                              title="Move down"
+                                              aria-label="Move down"
                                             >
                                               <ArrowDown className="w-3.5 h-3.5" />
                                             </button>
@@ -1566,7 +1848,8 @@ export default function AdminDashboardPage() {
                                 })}
                               </div>
 
-                              {activeTab === 'past_question' && (
+                              {(activeTab === 'past_question' ||
+                                (activeTab === 'slide' && slideUploadMode === 'bulk')) && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1576,7 +1859,11 @@ export default function AdminDashboardPage() {
                                   className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF5FF] border border-dashed border-[#C084FC] text-xs font-bold text-[#6B21A8] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  <span>Add More Pages / Pictures</span>
+                                  <span>
+                                    {activeTab === 'past_question'
+                                      ? 'Add More Pages / Pictures'
+                                      : 'Add More Slides / PDFs'}
+                                  </span>
                                 </button>
                               )}
                             </div>
@@ -1595,6 +1882,11 @@ export default function AdminDashboardPage() {
                                     Drop a PDF or select <strong>multiple pictures</strong>, or{' '}
                                     <span className="text-[#7C3AED] underline">browse files</span>
                                   </>
+                                ) : activeTab === 'slide' && slideUploadMode === 'bulk' ? (
+                                  <>
+                                    Drop <strong>all slides / PDFs</strong> for this course at once, or{' '}
+                                    <span className="text-[#7C3AED] underline">browse files</span>
+                                  </>
                                 ) : (
                                   <>
                                     Drag &amp; drop your file here, or{' '}
@@ -1605,7 +1897,9 @@ export default function AdminDashboardPage() {
                               <p className="text-xs text-slate-500">
                                 {activeTab === 'past_question'
                                   ? 'Select all photos of a past question at once (JPEG, PNG, WEBP) or a PDF — multiple photos automatically combine into 1 multi-page PDF'
-                                  : 'Supports PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG & WEBP — uploads to GitHub Releases and saves in Supabase'}
+                                  : activeTab === 'slide' && slideUploadMode === 'bulk'
+                                    ? 'Select multiple PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG or PNG files — course details are applied automatically to every file'
+                                    : 'Supports PDF, PPTX, PPTM, PPT, DOCX, DOC, JPEG, PNG & WEBP — uploads to GitHub Releases and saves in Supabase'}
                               </p>
                             </div>
                           )}
@@ -1646,7 +1940,10 @@ export default function AdminDashboardPage() {
                         <>
                           <UploadCloud className="w-4 h-4" />
                           <span>
-                            {activeTab === 'slide' && 'Upload Slide to GitHub Releases & Save in Supabase'}
+                            {activeTab === 'slide' &&
+                              (slideUploadMode === 'bulk' && selectedFiles.length > 0
+                                ? `Upload All ${selectedFiles.length} Slide${selectedFiles.length === 1 ? '' : 's'} to GitHub Releases & Save in Supabase`
+                                : 'Upload Slide to GitHub Releases & Save in Supabase')}
                             {activeTab === 'past_question' && 'Upload Past Question to GitHub Releases & Save in Supabase'}
                             {activeTab === 'course' && 'Save Course in Supabase'}
                             {activeTab === 'tutorial' && 'Save Tutorial in Supabase'}
