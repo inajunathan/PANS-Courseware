@@ -329,38 +329,86 @@ export async function POST(request: NextRequest) {
 
     if (recordType === "past_question") {
       const fileUrl = String(body.file_url || body.pdf_storage_url || "").trim();
-      if (!body.course_code || !body.academic_year || !fileUrl) {
+      const academicYear = String(body.academic_year || "2025/2026").trim();
+
+      if (!fileUrl) {
         return NextResponse.json(
           {
-            error:
-              "course_code, academic_year, and file_url are required for past questions.",
+            error: "file_url is required for past questions.",
           },
           { status: 400 }
         );
       }
 
-      const course = await ensureCourseRow({
-        courseCode: String(body.course_code),
-        courseTitle: body.course_title ? String(body.course_title) : undefined,
-        department: body.department ? String(body.department) : undefined,
-        level: body.level ? String(body.level) : undefined,
-        semester: body.semester ? String(body.semester) : undefined,
-      });
+      const rawCourseCode = String(body.course_code || "").trim();
+      const isCompiled = Boolean(body.is_compiled) || !rawCourseCode;
+      const rawLevel = String(body.level || "").trim();
+      const hasSpecificLevel = /^[1-6]00$/.test(rawLevel);
+      const rawSemester = String(body.semester || "").trim();
 
-      const pqPayload: Record<string, any> = {
-        course_id: course.id,
-        course_code: course.course_code,
-        course_title: String(body.course_title || course.course_title).trim(),
-        department: inferDepartment(course.course_code, body.department),
-        academic_year: String(body.academic_year).trim(),
-        semester: String(body.semester || "First"),
-        file_url: fileUrl,
-        pdf_storage_url: fileUrl,
-        exam_type: String(body.exam_type || "First Semester Examination"),
-        has_verified_solutions: body.has_verified_solutions ?? true,
-        file_size: String(body.file_size || "2.4 MB"),
-        examiners: String(body.examiners || "Departmental Examination Board"),
-      };
+      let pqPayload: Record<string, any>;
+      let savedCourseCode: string;
+
+      if (!isCompiled && rawCourseCode) {
+        const course = await ensureCourseRow({
+          courseCode: rawCourseCode,
+          courseTitle: body.course_title ? String(body.course_title) : undefined,
+          department: body.department ? String(body.department) : undefined,
+          level: hasSpecificLevel ? rawLevel : undefined,
+          semester: rawSemester || undefined,
+        });
+
+        savedCourseCode = course.course_code;
+        pqPayload = {
+          course_id: course.id,
+          course_code: course.course_code,
+          course_title: String(
+            body.paper_title || body.course_title || course.course_title
+          ).trim(),
+          department: inferDepartment(course.course_code, body.department),
+          academic_year: academicYear,
+          semester: rawSemester || "First",
+          file_url: fileUrl,
+          pdf_storage_url: fileUrl,
+          exam_type: String(body.exam_type || "First Semester Examination"),
+          has_verified_solutions: body.has_verified_solutions ?? true,
+          file_size: String(body.file_size || "2.4 MB"),
+          examiners: String(body.examiners || "Departmental Examination Board"),
+          ...(typeof body.total_pages === "number" && body.total_pages > 0
+            ? { total_pages: body.total_pages }
+            : {}),
+        };
+      } else {
+        // Compiled past question PDF without a specific course — do not create a dummy course row
+        savedCourseCode = hasSpecificLevel ? `${rawLevel}L COMPILED` : "COMPILED PQ";
+        const defaultTitle = [
+          hasSpecificLevel ? `${rawLevel}L` : "",
+          rawSemester && rawSemester !== "All" ? `${rawSemester} Semester` : "",
+          "Compiled Past Questions",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        pqPayload = {
+          course_code: savedCourseCode,
+          course_title: String(
+            body.paper_title || body.course_title || defaultTitle
+          ).trim(),
+          department:
+            String(body.department || "").trim() || "Faculty of Pharmacy",
+          academic_year: academicYear,
+          semester: rawSemester && rawSemester !== "All" ? rawSemester : "All",
+          file_url: fileUrl,
+          pdf_storage_url: fileUrl,
+          exam_type: String(body.exam_type || "Compiled Past Questions"),
+          has_verified_solutions: body.has_verified_solutions ?? true,
+          file_size: String(body.file_size || "2.4 MB"),
+          examiners: String(body.examiners || "Departmental Examination Board"),
+          ...(typeof body.total_pages === "number" && body.total_pages > 0
+            ? { total_pages: body.total_pages }
+            : {}),
+        };
+      }
 
       const { data, error } = await insertWithSchemaFallback(
         "past_questions",
@@ -374,7 +422,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         recordType: "past_question",
-        result: { id: data.id, course_code: course.course_code },
+        result: {
+          id: data.id,
+          course_code: savedCourseCode,
+          is_compiled: isCompiled,
+        },
       });
     }
 

@@ -72,6 +72,7 @@ const SEMESTERS = ['First', 'Second'];
 const EXAM_TYPES = [
   'First Semester Examination',
   'Second Semester Examination',
+  'Compiled Past Questions',
   'Continuous Assessment Test',
   'Professional Board Mock',
 ];
@@ -221,6 +222,12 @@ export default function AdminDashboardPage() {
   const [examType, setExamType] = useState(EXAM_TYPES[0]);
   const [examiners, setExaminers] = useState('Departmental Examination Board');
   const [hasVerifiedSolutions, setHasVerifiedSolutions] = useState(true);
+  // Optional compiled-PDF mode for Past Questions (skip specific course details)
+  const [skipPqCourseDetails, setSkipPqCourseDetails] = useState(false);
+  const [pqPaperTitle, setPqPaperTitle] = useState('');
+  const [pqCompiledLevel, setPqCompiledLevel] = useState('');
+  const [pqCompiledSemester, setPqCompiledSemester] = useState('All');
+  const [pqCompiledDepartment, setPqCompiledDepartment] = useState('');
 
   // Course description field
   const [courseDescription, setCourseDescription] = useState('');
@@ -421,6 +428,10 @@ export default function AdminDashboardPage() {
         );
       }
       setSelectedFiles((prev) => (append ? [...prev, ...valid] : valid));
+      if (skipPqCourseDetails && !pqPaperTitle.trim() && valid[0]) {
+        const base = valid[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        if (base) setPqPaperTitle(base);
+      }
     } else {
       const first = picked[0];
       setSelectedFiles(first ? [first] : []);
@@ -529,7 +540,10 @@ export default function AdminDashboardPage() {
         : selectedCourseCode
     ).trim();
 
-    if (!activeCourseCode) {
+    const isCompiledPq =
+      activeTab === 'past_question' && (skipPqCourseDetails || !activeCourseCode);
+
+    if (!activeCourseCode && activeTab !== 'past_question') {
       setUploadError('Please enter or select a Course Code (e.g. PCH 401).');
       return;
     }
@@ -577,6 +591,32 @@ export default function AdminDashboardPage() {
       } | null = null;
       let mergedPageCount: number | undefined;
 
+      // Resolve effective identifiers for GitHub Release filename & Supabase record
+      const effectivePqCode = isCompiledPq
+        ? pqCompiledLevel
+          ? `${pqCompiledLevel}L-COMPILED`
+          : 'COMPILED-PQ'
+        : activeCourseCode;
+      const effectiveAcademicYear = academicYear.trim() || '2025/2026';
+      const firstFileBaseTitle = selectedFiles[0]
+        ? selectedFiles[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()
+        : '';
+      const effectivePqTitle = isCompiledPq
+        ? pqPaperTitle.trim() ||
+          firstFileBaseTitle ||
+          [
+            pqCompiledLevel ? `${pqCompiledLevel}L` : '',
+            pqCompiledSemester && pqCompiledSemester !== 'All'
+              ? `${pqCompiledSemester} Semester`
+              : '',
+            'Compiled Past Questions',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : pqPaperTitle.trim() ||
+          courseTitle.trim() ||
+          `${activeCourseCode} Past Question`;
+
       // Step 1: Prepare file (auto-combine multiple images/PDFs on Past Question tab into one multi-page PDF)
       if (selectedFiles.length > 0 && activeTab !== 'tutorial') {
         let fileToUpload = selectedFiles[0];
@@ -592,7 +632,7 @@ export default function AdminDashboardPage() {
           );
           const merged = await mergeFilesToPdf({
             files: selectedFiles,
-            outputFileName: `${activeCourseCode}-${academicYear}-${examType}`,
+            outputFileName: `${effectivePqCode}-${effectiveAcademicYear}-${examType}`,
             onProgress: (current, total) => {
               setUploadStepText(`Processing page ${current} of ${total} into PDF...`);
               setUploadProgress(5 + Math.round((current / total) * 20));
@@ -611,12 +651,14 @@ export default function AdminDashboardPage() {
               : activeTab === 'course'
                 ? 'courses'
                 : 'slides',
-          courseCode: activeCourseCode,
+          courseCode: activeTab === 'past_question' ? effectivePqCode : activeCourseCode,
           title:
             activeTab === 'slide'
               ? slideTitle.trim()
               : activeTab === 'past_question'
-                ? `${academicYear}-${examType}`
+                ? isCompiledPq
+                  ? `${effectivePqTitle}-${effectiveAcademicYear}`
+                  : `${effectiveAcademicYear}-${examType}`
                 : courseTitle.trim(),
           onProgress: (pct) => {
             const mappedPct = shouldBundleToPdf
@@ -642,29 +684,49 @@ export default function AdminDashboardPage() {
           level,
           semester,
           title: slideTitle.trim(),
-          academic_session: academicYear.trim() || '2025/2026',
+          academic_session: effectiveAcademicYear,
           file_url: uploaded!.browserDownloadUrl,
           pdf_url: uploaded!.browserDownloadUrl,
           file_size: uploaded!.fileSize,
           is_verified: true,
         };
       } else if (activeTab === 'past_question') {
-        payload = {
-          recordType: 'past_question',
-          course_code: activeCourseCode,
-          course_title: courseTitle.trim() || `${activeCourseCode} Past Question`,
-          academic_year: academicYear.trim() || '2024/2025',
-          semester,
-          department,
-          level,
-          file_url: uploaded!.browserDownloadUrl,
-          pdf_storage_url: uploaded!.browserDownloadUrl,
-          exam_type: examType,
-          examiners: examiners.trim() || 'Departmental Examination Board',
-          has_verified_solutions: hasVerifiedSolutions,
-          file_size: uploaded!.fileSize,
-          ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
-        };
+        payload = isCompiledPq
+          ? {
+              recordType: 'past_question',
+              is_compiled: true,
+              paper_title: effectivePqTitle,
+              academic_year: effectiveAcademicYear,
+              semester: pqCompiledSemester || 'All',
+              department: pqCompiledDepartment || 'Faculty of Pharmacy',
+              level: pqCompiledLevel || undefined,
+              file_url: uploaded!.browserDownloadUrl,
+              pdf_storage_url: uploaded!.browserDownloadUrl,
+              exam_type:
+                examType === EXAM_TYPES[0] ? 'Compiled Past Questions' : examType,
+              examiners: examiners.trim() || 'Departmental Examination Board',
+              has_verified_solutions: hasVerifiedSolutions,
+              file_size: uploaded!.fileSize,
+              ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
+            }
+          : {
+              recordType: 'past_question',
+              is_compiled: false,
+              course_code: activeCourseCode,
+              course_title: effectivePqTitle,
+              paper_title: pqPaperTitle.trim() || undefined,
+              academic_year: effectiveAcademicYear,
+              semester,
+              department,
+              level,
+              file_url: uploaded!.browserDownloadUrl,
+              pdf_storage_url: uploaded!.browserDownloadUrl,
+              exam_type: examType,
+              examiners: examiners.trim() || 'Departmental Examination Board',
+              has_verified_solutions: hasVerifiedSolutions,
+              file_size: uploaded!.fileSize,
+              ...(mergedPageCount ? { total_pages: mergedPageCount } : {}),
+            };
       } else if (activeTab === 'course') {
         payload = {
           recordType: 'course',
@@ -721,14 +783,18 @@ export default function AdminDashboardPage() {
         setSlideTitle('');
         clearSelectedFiles();
       } else if (activeTab === 'past_question') {
+        const displayLabel = isCompiledPq
+          ? effectivePqTitle
+          : `${activeCourseCode} (${effectiveAcademicYear}) Past Question`;
         setUploadSuccess({
           message: mergedPageCount && selectedFiles.length > 1
-            ? `Combined ${selectedFiles.length} pages into 1 PDF (${mergedPageCount} pages) and uploaded ${activeCourseCode} (${academicYear}) Past Question!`
-            : `Uploaded ${activeCourseCode} (${academicYear}) Past Question to GitHub Releases and saved in Supabase!`,
+            ? `Combined ${selectedFiles.length} pages into 1 PDF (${mergedPageCount} pages) and uploaded ${displayLabel}!`
+            : `Uploaded ${displayLabel} to GitHub Releases and saved in Supabase!`,
           previewUrl: createdId ? `/past-questions/${createdId}` : '/past-questions',
-          courseUrl: `/courses/${courseSlug}`,
+          courseUrl: isCompiledPq ? undefined : `/courses/${courseSlug}`,
           downloadUrl: uploaded?.browserDownloadUrl,
         });
+        setPqPaperTitle('');
         clearSelectedFiles();
       } else if (activeTab === 'course') {
         setUploadSuccess({
@@ -999,93 +1065,176 @@ export default function AdminDashboardPage() {
                       </div>
                     )}
 
-                    {/* Step 1: Course Selection */}
+                    {/* Step 1: Course Selection (Optional for Past Questions compiled PDFs) */}
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                          1. Course Details
+                          {activeTab === 'past_question'
+                            ? '1. Course Details (Optional)'
+                            : '1. Course Details'}
                         </label>
-                        {activeTab !== 'course' && (
-                          <button
-                            type="button"
-                            onClick={() => setUseCustomCourse((prev) => !prev)}
-                            className="text-xs font-semibold text-[#7C3AED] hover:text-[#6B21A8] cursor-pointer"
-                          >
-                            {useCustomCourse ? 'Pick from existing courses' : '+ Enter new course code'}
-                          </button>
-                        )}
+                        {activeTab !== 'course' &&
+                          !(activeTab === 'past_question' && skipPqCourseDetails) && (
+                            <button
+                              type="button"
+                              onClick={() => setUseCustomCourse((prev) => !prev)}
+                              className="text-xs font-semibold text-[#7C3AED] hover:text-[#6B21A8] cursor-pointer"
+                            >
+                              {useCustomCourse
+                                ? 'Pick from existing courses'
+                                : '+ Enter new course code'}
+                            </button>
+                          )}
                       </div>
 
-                      {!useCustomCourse && activeTab !== 'course' ? (
-                        <select
-                          value={selectedCourseCode}
-                          onChange={(e) => handleSelectCourse(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
-                        >
-                          {courseOptions.map((c) => (
-                            <option key={c.code} value={c.code}>
-                              {c.code} — {c.title} ({c.level}L)
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {activeTab === 'past_question' && (
+                        <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#FAF5FF] border border-[#E9D5FF] cursor-pointer select-none">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#6B21A8]">
+                              Compiled PDF (Skip specific course details)
+                            </p>
+                            <p className="text-[11px] text-slate-600">
+                              Enable this to upload compiled past questions covering multiple courses without picking a single course.
+                            </p>
+                          </div>
                           <input
-                            type="text"
-                            value={customCourseCode}
-                            onChange={(e) => handleCustomCodeChange(e.target.value)}
-                            placeholder="Course Code (e.g. PCG 501)"
-                            required
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                            type="checkbox"
+                            checked={skipPqCourseDetails}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSkipPqCourseDetails(checked);
+                              if (checked && examType === EXAM_TYPES[0]) {
+                                setExamType('Compiled Past Questions');
+                              }
+                            }}
+                            className="w-4 h-4 accent-[#7C3AED] rounded shrink-0"
                           />
-                          <input
-                            type="text"
-                            value={courseTitle}
-                            onChange={(e) => setCourseTitle(e.target.value)}
-                            placeholder="Course Title (e.g. Phytochemistry & Drug Discovery)"
-                            required
-                            className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
-                          />
-                        </div>
+                        </label>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <select
-                          value={level}
-                          onChange={(e) => setLevel(e.target.value)}
-                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
-                        >
-                          {LEVELS.map((l) => (
-                            <option key={l} value={l}>
-                              {l} Level
-                            </option>
-                          ))}
-                        </select>
+                      {activeTab === 'past_question' && skipPqCourseDetails ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <select
+                            value={pqCompiledLevel}
+                            onChange={(e) => setPqCompiledLevel(e.target.value)}
+                            className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          >
+                            <option value="">Any Level (Optional)</option>
+                            {LEVELS.map((l) => (
+                              <option key={l} value={l}>
+                                {l} Level
+                              </option>
+                            ))}
+                          </select>
 
-                        <select
-                          value={semester}
-                          onChange={(e) => setSemester(e.target.value)}
-                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
-                        >
-                          {SEMESTERS.map((s) => (
-                            <option key={s} value={s}>
-                              {s} Semester
-                            </option>
-                          ))}
-                        </select>
+                          <select
+                            value={pqCompiledSemester}
+                            onChange={(e) => setPqCompiledSemester(e.target.value)}
+                            className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          >
+                            <option value="All">All Semesters (Optional)</option>
+                            {SEMESTERS.map((s) => (
+                              <option key={s} value={s}>
+                                {s} Semester
+                              </option>
+                            ))}
+                          </select>
 
-                        <select
-                          value={department}
-                          onChange={(e) => setDepartment(e.target.value)}
-                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
-                        >
-                          {departmentOptions.map((d) => (
-                            <option key={d} value={d}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                          <select
+                            value={pqCompiledDepartment}
+                            onChange={(e) => setPqCompiledDepartment(e.target.value)}
+                            className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                          >
+                            <option value="">Faculty of Pharmacy (Default)</option>
+                            {departmentOptions.map((d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <>
+                          {!useCustomCourse && activeTab !== 'course' ? (
+                            <select
+                              value={selectedCourseCode}
+                              onChange={(e) => handleSelectCourse(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                            >
+                              {courseOptions.map((c) => (
+                                <option key={c.code} value={c.code}>
+                                  {c.code} — {c.title} ({c.level}L)
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <input
+                                type="text"
+                                value={customCourseCode}
+                                onChange={(e) => handleCustomCodeChange(e.target.value)}
+                                placeholder={
+                                  activeTab === 'past_question'
+                                    ? 'Course Code (optional)'
+                                    : 'Course Code (e.g. PCG 501)'
+                                }
+                                required={activeTab !== 'past_question'}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                              />
+                              <input
+                                type="text"
+                                value={courseTitle}
+                                onChange={(e) => setCourseTitle(e.target.value)}
+                                placeholder={
+                                  activeTab === 'past_question'
+                                    ? 'Course Title (optional)'
+                                    : 'Course Title (e.g. Phytochemistry & Drug Discovery)'
+                                }
+                                required={activeTab !== 'past_question'}
+                                className="sm:col-span-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                              />
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <select
+                              value={level}
+                              onChange={(e) => setLevel(e.target.value)}
+                              className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            >
+                              {LEVELS.map((l) => (
+                                <option key={l} value={l}>
+                                  {l} Level
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              value={semester}
+                              onChange={(e) => setSemester(e.target.value)}
+                              className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            >
+                              {SEMESTERS.map((s) => (
+                                <option key={s} value={s}>
+                                  {s} Semester
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              value={department}
+                              onChange={(e) => setDepartment(e.target.value)}
+                              className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
+                            >
+                              {departmentOptions.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     {/* Step 2: Type-Specific Fields */}
@@ -1120,13 +1269,21 @@ export default function AdminDashboardPage() {
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                           2. Examination Paper Details
                         </label>
+                        {skipPqCourseDetails && (
+                          <input
+                            type="text"
+                            value={pqPaperTitle}
+                            onChange={(e) => setPqPaperTitle(e.target.value)}
+                            placeholder="Compilation Title (optional — auto-fills from PDF filename if blank)"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#E9D5FF]"
+                          />
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <input
                             type="text"
                             value={academicYear}
                             onChange={(e) => setAcademicYear(e.target.value)}
                             placeholder="Academic Session (e.g. 2024/2025)"
-                            required
                             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] focus:outline-none focus:border-[#7C3AED]"
                           />
                           <select
